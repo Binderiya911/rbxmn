@@ -13,6 +13,7 @@
 // still answers to all 45 handlers.
 //
 // Adding a concern means adding a file and one line to MIXINS.
+const { createCatalogCache } = require('../services/catalog-cache');
 const authHandlers = require('./admin/auth');
 const storefrontHandlers = require('./admin/storefront');
 const groupHandlers = require('./admin/group');
@@ -37,6 +38,7 @@ class AdminController {
     this.adminLogin = adminLogin;
     this.adminRegister = adminRegister;
     this.RobloxAuth = RobloxAuth;
+    this.catalogCache = createCatalogCache();
   }
 
   // Shared by nearly every handler, so it stays on the base rather than in

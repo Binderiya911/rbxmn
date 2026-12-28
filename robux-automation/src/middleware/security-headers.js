@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const helmet = require('helmet');
+const { builtAssets } = require('./built-assets');
 
 const isProduction = () => process.env.NODE_ENV === 'production';
 
@@ -80,18 +81,21 @@ function permissionsPolicy(req, res, next) {
 function nonceStampedHtml(publicDir) {
   const root = path.resolve(publicDir);
   const cache = new Map();
+  const assets = builtAssets(root);
 
   function load(filePath, callback) {
     fs.stat(filePath, (statError, stats) => {
       if (statError || !stats.isFile()) return callback(statError || new Error('ENOTFILE'));
 
       const cached = cache.get(filePath);
-      if (cached && cached.mtimeMs === stats.mtimeMs) return callback(null, cached.html);
+      const build = assets.version();
+      if (cached && cached.mtimeMs === stats.mtimeMs && cached.build === build) return callback(null, cached.html);
 
       fs.readFile(filePath, 'utf8', (readError, html) => {
         if (readError) return callback(readError);
-        cache.set(filePath, { mtimeMs: stats.mtimeMs, html });
-        callback(null, html);
+        const page = assets.rewrite(html);
+        cache.set(filePath, { mtimeMs: stats.mtimeMs, build, html: page });
+        callback(null, page);
       });
     });
   }

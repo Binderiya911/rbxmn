@@ -88,6 +88,51 @@ app.use(blockKnownScrapers);
 app.use(globalLimiter);
 
 // ---------------------------------------------------------------------------
+// Static assets
+// ---------------------------------------------------------------------------
+//
+// Ahead of the session on purpose. None of this depends on who is asking, and
+// behind it every file a signed-in customer loaded cost two database queries
+// and came back with a Set-Cookie, which also kept it out of the CDN cache.
+
+// The site used to ship its icon as /favicon.svg. Browsers cache a favicon
+// hard and by URL, and anything that saw the old site — or any client that
+// guesses /favicon.ico without reading the markup — keeps asking for those
+// two paths forever. Point both at the current mark so a stale request can
+// never resurrect the old art. Ahead of express.static on purpose: it wins
+// even if an old favicon.svg is still sitting in a deployment bundle.
+app.get(['/favicon.ico', '/favicon.svg'], (req, res) => {
+  res.redirect(301, '/img/favicon.png');
+});
+
+// The front door shipped at /main for a few days before it became the site
+// root. Anything that saw it in that window — a bookmark, a shared link, a
+// search result — should land on the page rather than on a 404, and 301 is
+// what tells a crawler the move is permanent. Ahead of the HTML handler,
+// which would otherwise look for a main.html that no longer exists.
+app.get(['/main', '/main.html'], (req, res) => {
+  res.redirect(301, '/');
+});
+
+// HTML goes through the nonce stamper; everything else through static.
+// index:false stops static from serving index.html behind the stamper's back.
+app.use(nonceStampedHtml(PUBLIC_DIR));
+// Built files carry a content hash in their name (vite.config.mjs), so a given
+// URL never changes and can be cached for good.
+app.use('/dist', express.static(path.join(PUBLIC_DIR, 'dist'), {
+  index: false,
+  dotfiles: 'ignore',
+  maxAge: isProduction ? '1y' : 0,
+  immutable: isProduction
+}));
+app.use(express.static(PUBLIC_DIR, {
+  index: false,
+  dotfiles: 'ignore',
+  // Fingerprint-free filenames, so revalidate rather than cache hard.
+  maxAge: isProduction ? '1h' : 0
+}));
+
+// ---------------------------------------------------------------------------
 // Parsing
 // ---------------------------------------------------------------------------
 
@@ -122,39 +167,6 @@ app.use(session({
     sameSite: 'lax',
     maxAge: SESSION_TTL_MS
   }
-}));
-
-// ---------------------------------------------------------------------------
-// Static assets
-// ---------------------------------------------------------------------------
-
-// The site used to ship its icon as /favicon.svg. Browsers cache a favicon
-// hard and by URL, and anything that saw the old site — or any client that
-// guesses /favicon.ico without reading the markup — keeps asking for those
-// two paths forever. Point both at the current mark so a stale request can
-// never resurrect the old art. Ahead of express.static on purpose: it wins
-// even if an old favicon.svg is still sitting in a deployment bundle.
-app.get(['/favicon.ico', '/favicon.svg'], (req, res) => {
-  res.redirect(301, '/img/favicon.png');
-});
-
-// The front door shipped at /main for a few days before it became the site
-// root. Anything that saw it in that window — a bookmark, a shared link, a
-// search result — should land on the page rather than on a 404, and 301 is
-// what tells a crawler the move is permanent. Ahead of the HTML handler,
-// which would otherwise look for a main.html that no longer exists.
-app.get(['/main', '/main.html'], (req, res) => {
-  res.redirect(301, '/');
-});
-
-// HTML goes through the nonce stamper; everything else through static.
-// index:false stops static from serving index.html behind the stamper's back.
-app.use(nonceStampedHtml(PUBLIC_DIR));
-app.use(express.static(PUBLIC_DIR, {
-  index: false,
-  dotfiles: 'ignore',
-  // Fingerprint-free filenames, so revalidate rather than cache hard.
-  maxAge: isProduction ? '1h' : 0
 }));
 
 // Crawlers are told to stay out of everything but the storefront itself.
