@@ -3,7 +3,7 @@
 
 import { $, escapeHtml, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
-import { formatStoredDateTime } from '../common/format.js';
+import { formatNumber, formatStoredDateTime } from '../common/format.js';
 import { confirmDialog } from './dialog.js';
 
 export async function loadGroupSettings() {
@@ -18,12 +18,38 @@ export async function loadGroupSettings() {
   }
 }
 
+function groupRobuxText(data) {
+  if (!data.connected) return 'Bot холбогдоогүй тул харах боломжгүй.';
+  if (data.sessionValid === false) return 'Bot-ийн token хүчингүй тул харах боломжгүй.';
+  if (data.groupRobuxError === 'denied') return 'Bot-ийн role-д группын үлдэгдэл харах эрх алга.';
+  if (data.groupRobuxError) return 'Roblox-оос авч чадсангүй. Хуудсаа шинэчилнэ үү.';
+  return Number.isFinite(data.groupRobux) ? `${formatNumber(data.groupRobux)} Robux` : 'Групп тохируулаагүй байна.';
+}
+
+// The dashboard is often left open all day, and the token can die at any time.
+// Rechecked when someone uses the page, never on a timer: every request renews
+// the admin login, so a timer would keep a forgotten tab signed in for good.
+const BOT_CHECK_MS = 5 * 60 * 1000;
+function watchBotStatus() {
+  let checkedAt = Date.now();
+  const recheck = () => {
+    if (document.hidden || Date.now() - checkedAt < BOT_CHECK_MS) return;
+    checkedAt = Date.now();
+    loadBotStatus();
+  };
+  window.addEventListener('focus', recheck);
+  document.addEventListener('visibilitychange', recheck);
+  document.addEventListener('pointerdown', recheck);
+}
+
 export async function loadBotStatus() {
   try {
     const data = await request('/admin/bot', undefined, 'Bot-ийн мэдээлэл авч чадсангүй.');
     // sessionValid is a live check against Roblox: a saved cookie can stop
     // working at any time, and this is where an admin should find out —
     // not from a failed delivery.
+    $('bot-expired-alert').hidden = !(data.connected && data.sessionValid === false);
+    $('group-robux').textContent = groupRobuxText(data);
     $('bot-status').textContent = !data.connected
       ? 'Холбогдоогүй байна.'
       : data.sessionValid === false
@@ -75,6 +101,7 @@ function initGroupForm() {
       );
       $('group-name-status').textContent = `Одоогийн групп: ${data.groupName}`;
       showResult($('group-result'), 'Группын мэдээлэл хадгалагдлаа.');
+      await loadBotStatus();
     } catch (error) {
       showResult($('group-result'), error.message, true);
     } finally {
@@ -99,6 +126,7 @@ function initBotAccount() {
       $('bot-cookie-input').value = '';
       $('bot-status').textContent = `Холбогдсон: ${data.username} (ID ${data.robloxId})`;
       showResult($('bot-result'), 'Bot аккаунт амжилттай холбогдлоо.');
+      await loadBotStatus();
     } catch (error) {
       showResult($('bot-result'), error.message, true);
     } finally {
@@ -154,8 +182,8 @@ function initBotAccount() {
     button.disabled = true;
     try {
       await request('/admin/bot', { method: 'DELETE' }, 'Bot салгаж чадсангүй.');
-      $('bot-status').textContent = 'Холбогдоогүй байна.';
       showResult($('bot-result'), 'Bot аккаунтын холболт салгагдлаа.');
+      await loadBotStatus();
     } catch (error) {
       showResult($('bot-result'), error.message, true);
     } finally {
@@ -196,4 +224,5 @@ export function initGroup() {
   initGroupForm();
   initBotAccount();
   initMemberships();
+  watchBotStatus();
 }

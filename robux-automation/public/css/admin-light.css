@@ -232,3 +232,4 @@ body.lp.operator {
   .operator .login-card {padding:1.4rem}
   .operator #order-search::placeholder {font-size:.8rem}
 }
+#bot-expired-alert { margin: 0 0 1rem; }
