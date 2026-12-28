@@ -51,7 +51,6 @@ node src/utils/setup-admin.js admin "хамгийн-багадаа-12-тэмдэ
 | `ROBLOX_OPEN_CLOUD_API_KEY` | Seller-ийн Game Pass эзэмшлийг шалгах Inventory API |
 | `ROBLOX_SELLER_USER_ID` | Seller аккаунтын Roblox user ID |
 | `BONUM_APP_SECRET` / `_TERMINAL_ID` / `_CHECKSUM_KEY` | Bonum онлайн төлбөр (QPay, банкны апп, карт) — **төлөх цорын ганц арга**. Webhook-оор автоматаар баталгаажна. Webhook URL `https://<домэйн>/payments/bonum/webhook`-ийг Bonum-д бүртгүүлнэ. Хоосон бол худалдан авагч төлж чадахгүй |
-| `BONUM_MOCK` | `1` = Bonum-ын түлхүүр ирэх хүртэлх туршилтын горим: «Төлөх» нь сайт доторх хуурамч төлбөрийн хуудас нээж, жинхэнэ webhook-ийн урсгалаар захиалгыг баталгаажуулна. Production дээр зөвхөн нэвтэрсэн админ «төлж» чадна. Жинхэнэ BONUM_* түлхүүр тохируулмагц үл хэрэгсэгдэнэ |
 | `BONUM_BASE_URL` | Анхдагч `https://apis.bonum.mn`. Туршилтад `https://testapi.bonum.mn` |
 | `DATABASE_URL` | Postgres холболтын мөр. **Production дээр заавал**. Хоосон бол PGlite (in-process Postgres) ажиллана — сервер суулгах шаардлагагүй |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token. Төлбөрийн баримт хадгална. **Vercel дээр заавал** — хоосон бол `uploads/receipts` рүү бичнэ |

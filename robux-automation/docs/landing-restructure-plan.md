@@ -33,15 +33,6 @@ those can return on their own pages later.
 3. **Төлөх** — creates the order and opens payment in one tap, then tracks it
    on the same card until the Robux land.
 
-## Demo mode (for design, until the systems are live)
-
-On `localhost`, or in a build made with `VITE_CHECKOUT_DEMO=1`, sign-in, the
-group check, Robux Send limits, joining the group and payment are all faked
-(`web/home/checkout/demo.svelte.ts`). A «Демо» switch in the corner picks the
-buyer: new, joined (9 days left), regular, or nearly out of Robux Send room.
-Add `?real` to a localhost URL to use the real endpoints instead. Deployed
-builds use the real endpoints.
-
 ## Still to decide
 
 - Per-package bonus tiers (poster: 10% at 500 → 20% at 3,000) need a backend

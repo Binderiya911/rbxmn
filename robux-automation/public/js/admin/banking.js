@@ -28,9 +28,9 @@ function renderBankAccounts(accounts) {
       </div>
       <div class="action-buttons">
         <button class="btn btn-sm" type="button" data-move-bank="${Number(account.id)}" data-direction="-1"
-                ${index === 0 ? 'disabled' : ''} aria-label="Дээш">↑</button>
+                ${index === 0 ? 'disabled' : ''} aria-label="Дээш">Дээш</button>
         <button class="btn btn-sm" type="button" data-move-bank="${Number(account.id)}" data-direction="1"
-                ${index === accounts.length - 1 ? 'disabled' : ''} aria-label="Доош">↓</button>
+                ${index === accounts.length - 1 ? 'disabled' : ''} aria-label="Доош">Доош</button>
         <button class="btn btn-sm" type="button" data-toggle-bank="${Number(account.id)}">${
           account.isActive ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}</button>
         <button class="btn btn-danger btn-sm" type="button" data-remove-bank="${Number(account.id)}">Устгах</button>

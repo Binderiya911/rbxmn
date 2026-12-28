@@ -1,7 +1,43 @@
 /* The checkout card: amount tiles, recharge methods, pay bar, order track,
-   plus the phone's sticky bar and the demo switch. Scoped to body.lp via the
+   plus the phone's sticky bar. Scoped to body.lp via the
    lp- prefix; tokens come from theme.css. */
 
+.shop-switch {display:flex;gap:5px;padding:5px;background:#eaf1ff;border-radius:16px}
+.shop-switch button {display:flex;align-items:center;justify-content:center;gap:7px;flex:1;border-radius:12px;background:none;border:0;color:#435a81;min-height:44px;font-size:1rem;font-weight:900;transition:background .18s,color .18s}
+.shop-switch button[aria-pressed=true] {background:#245de3;color:white;box-shadow:0 4px 12px #2d62d533}
+.shop-switch button[aria-pressed=true] .lp-rbx {background:white}
+.shop-switch button[aria-pressed=true] .lp-rbx::after {background:#245de3}
+.shop-switch button:hover:not([aria-pressed=true]) {background:#fff}
+.lp-card,.lp-card>* {min-width:0}
+.lp-steps,.lp-timing,.lp-self {display:grid;gap:10px}
+.lp-steps>div,.lp-timing>div {display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45}
+.lp-steps b {display:grid;place-items:center;border-radius:50%;background:#e8efff;color:#164abe;min-width:24px;height:24px}
+.lp-steps small {display:block;color:#50627f;font-size:13px}
+.lp-timing>div {padding:12px;border-radius:15px;font-size:13px;font-weight:650;align-items:center}
+.lp-timing b {border-radius:9px;font-weight:950;padding:7px 5px;min-width:84px;text-align:center}
+.pending-time {background:#fff4df;color:#7b3b00}
+.pending-time b {background:#ffd78b;color:#713500}
+.vip-time {background:#eef0ff;color:#333d80}
+.vip-time b {background:#d8dfff;color:#302a96}
+.vip-left {display:block;margin-top:4px}
+.lp-self {border-top:1px solid #e1e9f6;padding-top:13px;font-size:14px;color:#324569}
+.lp-self a,.lp-order a:not(.lp-cta),.lp-gate a {font-weight:850;color:#194fc8;text-decoration:underline;text-underline-offset:3px}
+.lp-self summary {cursor:pointer;font-weight:800}
+.lp-self p {margin:6px 0 0;line-height:1.5}
+.lp-channel {text-align:center;color:#435a7e;font-weight:700;margin-top:-8px}
+.lp-card .lp-user {border:0;cursor:pointer;flex-wrap:wrap;overflow-wrap:anywhere}
+.lp-card .lp-pay {flex-wrap:wrap}
+.lp-card.has-selection {gap:13px}
+.has-selection .lp-method {padding-block:10px}
+.has-selection .lp-timing>div {padding:9px 12px}
+.lp-timing b {white-space:nowrap}
+.lp-card .lp-method-detail,.lp-card .lp-status p{color:#435370}
+.lp-self:not([open])>summary{margin:0}
+details.lp-self{display:block}
+
+.lp-card .lp-tiles {grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr))}
+.lp-card .lp-tiles:has(>.lp-tile:nth-child(6):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:390px){.lp-timing>div{display:grid;justify-items:start;gap:5px}.lp-timing b{padding:3px 6px}}
 .lp-checkout { scroll-margin-top: 1rem; }
 
 .lp-card {
@@ -548,44 +584,11 @@
   .lp-sticky { display: none; }
 }
 
-/* ---------- demo switch ---------- */
-
-.lp-demo { position: fixed; left: 1rem; bottom: 1rem; z-index: 50; display: grid; justify-items: start; gap: 0.5rem; }
-
-.lp-demo-toggle {
-  order: 2;
-  padding: 0.35rem 0.8rem;
-  border-radius: 999px;
-  background: var(--lp-gold);
-  color: #3a2400;
-  font-size: 0.78rem;
-  font-weight: 900;
-  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
-}
-
-.lp-demo-panel {
-  display: grid;
-  gap: 0.4rem;
-  width: 240px;
-  padding: 0.9rem;
-  border: 1px solid var(--lp-line);
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 20px 40px -20px rgba(31, 79, 216, 0.6);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.lp-demo-panel p { margin: 0 0 0.2rem; color: var(--lp-muted); font-size: 0.75rem; }
-
-.lp-demo-panel label { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; }
-
 /* ---------- narrow ---------- */
 
 @media (max-width: 1080px) {
   body.lp { padding-bottom: 5rem; }
 
-  .lp-demo { bottom: 5.2rem; }
 }
 
 @media (max-width: 640px) {

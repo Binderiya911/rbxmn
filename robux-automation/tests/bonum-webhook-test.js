@@ -213,10 +213,6 @@ function testTransactionIdRoundTrip() {
   console.log('  ✓ transaction ids map back to the order reference');
 }
 
-// ---------------------------------------------------------------------------
-// Test mode (BONUM_MOCK=1)
-// ---------------------------------------------------------------------------
-
 function withEnv(vars, fn) {
   const saved = {};
   for (const key of Object.keys(vars)) {
@@ -233,8 +229,8 @@ function withEnv(vars, fn) {
   return Promise.resolve().then(fn).finally(restore);
 }
 
-const MOCK_ONLY = {
-  BONUM_MOCK: '1', BONUM_APP_SECRET: undefined, BONUM_TERMINAL_ID: undefined, BONUM_CHECKSUM_KEY: undefined
+const NO_KEYS = {
+  BONUM_APP_SECRET: undefined, BONUM_TERMINAL_ID: undefined, BONUM_CHECKSUM_KEY: undefined
 };
 
 function mockRes() {
@@ -248,99 +244,15 @@ function mockRes() {
   };
 }
 
-async function testMockCheckoutApprovesThroughRealHandler() {
-  await withEnv({ ...MOCK_ONLY, NODE_ENV: 'development' }, async () => {
-    assert.equal(bonum.isConfigured(), true);
-    assert.equal(bonum.isMock(), true);
-
-    const invoice = await bonum.createInvoice({ reference: 'RBX-K7M2QP', amountMnt: 36000, returnUrl: 'x' });
-    assert.ok(invoice.followUpLink.startsWith('/payments/bonum/mock-checkout?'), 'link stays on this site');
-    const params = new URL(invoice.followUpLink, 'http://local').searchParams;
-
-    const db = createStubDb();
-    const controller = new PaymentController(db);
-
-    const page = mockRes();
-    controller.mockCheckoutPage({ query: Object.fromEntries(params), session: {} }, page);
-    assert.equal(page.statusCode, 200);
-    assert.ok(page.html.includes('mock-checkout/pay'), 'pay button offered locally');
-
-    const pay = mockRes();
-    await controller.mockCheckoutPay({ body: Object.fromEntries(params), session: {} }, pay);
-    assert.equal(pay.statusCode, 303);
-    assert.equal(pay.location, '/app#orders');
-    assert.equal(db.state.order.status, ORDER_STATUS.FULFILLMENT_PENDING, 'mock payment approves via the real path');
-    assert.equal(db.state.payments[0].provider, 'bonum-mock', 'recorded as a test payment');
-  });
-  console.log('  ✓ test checkout approves the order through the real webhook path');
-}
-
-async function testMockInvoiceCannotBeCheapened() {
-  await withEnv({ ...MOCK_ONLY, NODE_ENV: 'development' }, async () => {
-    const invoice = await bonum.createInvoice({ reference: 'RBX-K7M2QP', amountMnt: 36000, returnUrl: 'x' });
-    const params = Object.fromEntries(new URL(invoice.followUpLink, 'http://local').searchParams);
-    const db = createStubDb();
-    const pay = mockRes();
-    await new PaymentController(db).mockCheckoutPay({ body: { ...params, amount: '1' }, session: {} }, pay);
-    assert.equal(pay.statusCode, 400);
-    assert.equal(db.state.order.status, ORDER_STATUS.AWAITING_PAYMENT);
-  });
-  console.log('  ✓ editing the amount on the test checkout link is refused');
-}
-
-async function testMockPayNeedsAdminInProduction() {
-  await withEnv({ ...MOCK_ONLY, NODE_ENV: 'production' }, async () => {
-    const invoice = await bonum.createInvoice({ reference: 'RBX-K7M2QP', amountMnt: 36000, returnUrl: 'x' });
-    const params = Object.fromEntries(new URL(invoice.followUpLink, 'http://local').searchParams);
-
-    const db = createStubDb();
-    const customer = mockRes();
-    await new PaymentController(db).mockCheckoutPay({ body: params, session: { userId: 7 } }, customer);
-    assert.equal(customer.statusCode, 403, 'a customer cannot get free Robux from the test checkout');
-    assert.equal(db.state.order.status, ORDER_STATUS.AWAITING_PAYMENT);
-
-    const admin = mockRes();
-    await new PaymentController(db).mockCheckoutPay({ body: params, session: { adminId: 1 } }, admin);
-    assert.equal(admin.statusCode, 303);
-    assert.equal(db.state.order.status, ORDER_STATUS.FULFILLMENT_PENDING);
-  });
-  console.log('  ✓ on a deployed site only an admin can pay on the test checkout');
-}
-
-async function testRealKeysDisableMock() {
-  // Back to real credentials (set at the top of this file) with BONUM_MOCK
-  // still on: mock is ignored, and a mock-signed webhook is not believed.
-  await withEnv({ BONUM_MOCK: '1' }, async () => {
-    assert.equal(bonum.isMock(), false);
-    const { raw, signature } = bonum.buildMockPaidWebhook({ transactionId: 'RBX-K7M2QP-X', amountMnt: 36000 });
-    const db = createStubDb();
-    const res = await deliver(db, raw.toString('utf8'), signature);
-    assert.equal(res.statusCode, 401);
-    assert.equal(db.state.payments.length, 0);
-
-    const page = mockRes();
-    new PaymentController(db).mockCheckoutPage({ query: {}, session: {} }, page);
-    assert.equal(page.statusCode, 404, 'the test checkout disappears once Bonum is live');
-  });
-  console.log('  ✓ real Bonum keys switch the test checkout off and its signatures stop working');
-}
-
-async function testMockFlagToleratesWhitespace() {
-  await withEnv({ ...MOCK_ONLY, BONUM_MOCK: '1\r' }, async () => {
-    assert.equal(bonum.isMock(), true, 'PowerShell-piped "1\\r" still turns test mode on');
-  });
-  console.log('  ✓ BONUM_MOCK with a stray carriage return still counts');
-}
-
 async function testNothingConfiguredMeansNoPayment() {
-  await withEnv({ ...MOCK_ONLY, BONUM_MOCK: undefined }, async () => {
+  await withEnv(NO_KEYS, async () => {
     assert.equal(bonum.isConfigured(), false);
     const db = createStubDb();
     const res = mockRes();
-    await new PaymentController(db).createBonumOrderInvoice({ params: { id: '41' }, session: { userId: 7 } }, res);
+    await new PaymentController(db).createOrderInvoice({ params: { id: '41' }, session: { userId: 7 } }, res);
     assert.equal(res.statusCode, 503);
   });
-  console.log('  ✓ with neither Bonum nor test mode, checkout reports unavailable');
+  console.log('  ✓ without Bonum credentials, checkout reports unavailable');
 }
 
 async function run() {
@@ -353,11 +265,6 @@ async function run() {
   await testUnderpaymentRefused();
   await testReplayIsIgnored();
   testTransactionIdRoundTrip();
-  await testMockCheckoutApprovesThroughRealHandler();
-  await testMockInvoiceCannotBeCheapened();
-  await testMockPayNeedsAdminInProduction();
-  await testRealKeysDisableMock();
-  await testMockFlagToleratesWhitespace();
   await testNothingConfiguredMeansNoPayment();
   console.log('Bonum webhook tests passed');
 }

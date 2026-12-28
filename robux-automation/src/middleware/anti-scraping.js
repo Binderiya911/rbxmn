@@ -140,7 +140,7 @@ function denyScrape(res, reason) {
 // servers, whose HTTP clients (Java, okhttp, Go) are exactly the user agents
 // refused here, and a refused webhook is a paid order that never approves.
 // Those routes authenticate the caller themselves (HMAC / provider lookup).
-const GATEWAY_CALLBACK_PATHS = new Set(['/payments/bonum/webhook']);
+const GATEWAY_CALLBACK_PATHS = new Set(['/payments/bonum/webhook', '/payments/wire/webhook']);
 
 function blockKnownScrapers(req, res, next) {
   if (GATEWAY_CALLBACK_PATHS.has(req.path)) return next();

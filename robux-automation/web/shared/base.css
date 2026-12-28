@@ -4,6 +4,7 @@
    theme variables and utilities only, no preflight, utilities unlayered so
    main-menu.css's bare element resets cannot outrank them. */
 
+@import './review.css';
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' source(none);
 @source '../';
@@ -96,6 +97,20 @@ body.lp ::selection { background: var(--lp-blue); color: #fff; }
   transition: color 0.15s ease;
 }
 
+.lp-top:has(.arcade-entry) { gap: clamp(.6rem, 2vw, 1.6rem); }
+.lp-nav .arcade-entry { display:inline-flex; align-items:center; gap:5px; color:var(--lp-blue-deep); font-weight:900; }
+.arcade-entry small { background:#e3ebff; color:#1e4aba; border-radius:6px; font-size:.64rem; font-weight:900; padding:2px 5px; white-space:nowrap; }
+@media(max-width:520px){.lp-nav .arcade-entry {display:grid;grid-template-columns: auto auto;row-gap:0}.arcade-entry small {grid-column:1/-1;text-align:center}}
+.arcade-entry svg { width:21px; height:21px; }
+@media (max-width: 850px) {
+  .lp-top .lp-nav:has(.arcade-entry) { display:flex; }
+  .lp-nav:has(.arcade-entry) a:not(.arcade-entry) { display:none; }
+}
+@media (max-width: 440px) {
+  .lp-nav .arcade-entry { font-size:.8rem; }
+  .lp-top:has(.arcade-entry) { flex-wrap:wrap; }
+  .lp-top:has(.arcade-entry) .mm-top-actions { margin-left:auto; }
+}
 .lp-nav a:hover { color: var(--lp-blue); }
 
 body.lp .mm-pip { display: none; }

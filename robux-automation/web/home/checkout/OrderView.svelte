@@ -3,27 +3,48 @@
 <script lang="ts">
 	import { checkout, statusView } from './store.svelte';
 	import { formatMnt, formatNumber } from '../../../public/js/common/format.js';
+	import { canRequestRefund } from '../../../public/js/storefront/order-status-view.js';
+	import { fruitContact } from '../../../public/js/common/shop.mjs';
 	import { ART } from '../art';
 
 	const STAGES = ['Захиалга', 'Төлбөр', 'Хүргэлт', 'Дууссан'];
-	const NAMES = { group: 'Шууд цэнэглэлт', robux_send: 'Админтай холбогдож шууд цэнэглэх', gamepass: 'Энгийн цэнэглэлт' } as const;
+	const NAMES = { fruit: 'Blox Fruits · Оператор хүргэнэ', group: 'VIP · Шууд цэнэглэлт', robux_send: 'Админтай холбогдож шууд цэнэглэх', gamepass: 'Энгийн цэнэглэлт' } as const;
 	const PAYABLE = ['awaiting_payment', 'payment_rejected'];
 	// Paid, not yet delivered: an admin-delivered order needs its code sent to us.
-	const PAID = ['payment_submitted', 'under_review', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
+	const PAID = ['payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
 
 	let busy = $state(false);
 	let error = $state('');
 	let copied = $state(false);
+	let confirmId = $state<number | null>(null);
 
 	const order = $derived(checkout.order!);
-	const view = $derived(statusView(order.status));
+	const view = $derived(statusView(order.status, order.method, order.completedAt, order.refundRequestedAt));
 	const done = $derived(order.status === 'completed');
 	// statusView: 2 awaiting payment, 3 checking, 4 approved/delivering, 5 done.
 	const stage = $derived((view.step || 2) <= 3 ? 2 : Math.min(4, view.step - 1));
-	const pendingWait = $derived(order.method === 'gamepass' && order.status === 'fulfillment_pending');
+	const pendingWait = $derived(order.method === 'gamepass' && done);
+	const refund = $derived(order.status.startsWith('refund'));
 	const failed = $derived(order.status === 'payment_rejected' || order.status === 'failed');
-	const art = $derived(done ? ART.success : pendingWait ? ART.pending : failed ? ART.error : ART.waiting);
-	const contactAdmin = $derived(order.method === 'robux_send' && PAID.includes(order.status));
+	const art = $derived(pendingWait ? ART.pending : done ? ART.success : failed ? ART.error : ART.waiting);
+	const fruit = $derived(order.method === 'fruit');
+	const contactAdmin = $derived((fruit || order.method === 'robux_send') && PAID.includes(order.status));
+	const facebook = $derived(fruit ? fruitContact : checkout.contactUrl);
+
+	async function requestRefund() {
+		if (busy || confirmId !== order.id) return;
+		busy = true;
+		error = '';
+		try {
+			await checkout.requestRefund(order);
+		} catch (e) {
+			error = (e as Error).message;
+			await checkout.refreshOrder();
+		} finally {
+			confirmId = null;
+			busy = false;
+		}
+	}
 
 	async function pay() {
 		busy = true;
@@ -52,39 +73,46 @@
 	<div class="lp-order-head" class:is-ok={done || pendingWait} class:is-bad={failed}>
 		<img class="lp-order-art" src={art} alt="" width="1086" height="1448" />
 		<div>
-			<span class="lp-big">{formatNumber(order.robux)} <small>Robux</small></span>
+			<span class="lp-big">{#if fruit}<small>{order.productName}</small>{:else}{formatNumber(order.robux)} <small>Robux</small>{/if}</span>
 			<span class="lp-pill">{NAMES[order.method]}</span>
 		</div>
 	</div>
 
+	{#if !refund}
 	<ol class="lp-track" aria-label="Захиалгын явц" tabindex="-1">
 		{#each STAGES as label, index}
 			{@const n = index + 1}
 			<li class:is-done={done || n < stage} class:is-active={!done && n === stage}>
-				<span aria-hidden="true">{done || n < stage ? '✓' : n}</span>{label}
+				<span aria-hidden="true">{done || n < stage ? '✓' : n}</span>{pendingWait && n === 4 ? 'Pending' : label}
 			</li>
 		{/each}
 	</ol>
+	{/if}
 
 	<div class="lp-status" class:is-ok={done || pendingWait} class:is-bad={failed} role="status" aria-live="polite">
-		<strong>{pendingWait ? 'Pending-д орлоо' : view.label}</strong>
+		<strong>{view.label}</strong>
 		<p>
-			{#if pendingWait}
-				Robux таны аккаунтад Pending-ээр орсон. Roblox-ийн дүрмээр 6–7 хоногийн дараа ашиглах боломжтой болно.
-			{:else if order.status === 'payment_rejected'}
+			{#if order.status === 'payment_rejected'}
 				{order.rejectionReason ? `Төлбөр татгалзсан: ${order.rejectionReason}.` : 'Төлбөр татгалзсан.'} Дахин төлнө үү.
 			{:else if order.status === 'awaiting_payment'}
-				QPay, банкны апп эсвэл картаар төлнө. Төлбөр автоматаар баталгаажна.
+				QPay QR код уншуулж эсвэл банкны апп-аар төлнө. Мөнгө суутгагдсан бол дахин төлөхгүйгээр төлөвөө шалгаарай.
 			{:else}
-				{view.note || ''}
+				{fruit && contactAdmin ? 'Таны захиалга операторт очлоо.' : view.note || ''}
 			{/if}
 		</p>
 	</div>
 
+	{#if pendingWait}
+		<a href="https://www.roblox.com/transactions" target="_blank" rel="noopener noreferrer">Pending Robux шалгах</a>
+	{/if}
+	{#if done && !fruit && order.method !== 'group'}
+		<p class="lp-note">Анхны цэнэглэлт дууссанаас хойш 14 хоног өнгөрч, группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ. Дараагийн цэнэглэлтээ админд бичихгүйгээр шууд авна.</p>
+	{/if}
 	<dl class="lp-receipt">
-		<div><dt>Төлөх дүн</dt><dd>{formatMnt(order.amountMnt)}</dd></div>
+		<div><dt>Хүлээн авагч</dt><dd>@{checkout.username}</dd></div>
+		<div><dt>{order.status === 'refunded' ? 'Буцаасан дүн' : done || refund || PAID.includes(order.status) ? "Төлсөн дүн" : "Төлөх дүн"}</dt><dd>{formatMnt(order.amountMnt)}</dd></div>
 		<div>
-			<dt>Захиалгын код</dt>
+			<dt>Захиалгын ID</dt>
 			<dd><button type="button" class="lp-code" onclick={copy} aria-label="Код хуулах">{order.reference}<span>{copied ? '✓' : '⧉'}</span></button></dd>
 		</div>
 	</dl>
@@ -92,20 +120,41 @@
 	{#if contactAdmin}
 		<div class="lp-status is-ok lp-contact">
 			<strong>✓ Төлбөр амжилттай</strong>
-			<p>Захиалгын кодоо хуулаад манай Facebook хуудсанд илгээнэ үү. Админ шалгаад Robux-ыг тань шууд илгээнэ.</p>
-			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `Код хуулах · ${order.reference}`}</button>
-			{#if checkout.contactUrl}
-				<a class="lp-cta" href={checkout.contactUrl} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
+			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
+			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `ID хуулах · ${order.reference}`}</button>
+			{#if facebook}
+				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
 			{/if}
 		</div>
 	{/if}
 
-	{#if PAYABLE.includes(order.status)}
+	{#if !checkout.statusError && canRequestRefund(order.status, order.method, order.reference)}
+		{#if confirmId === order.id}
+			<div class="lp-status" role="group" aria-label="Буцаалтын хүсэлт">
+				<strong>{formatMnt(order.amountMnt)} буцаах хүсэлт илгээх үү?</strong>
+				<p>Хүсэлт илгээвэл хүргэлт зогсоно. Оператор Game Pass аль хэдийн зарагдсан эсэхийг шалгана. Зарагдсан бол төлбөр буцаахгүй.</p>
+				<button type="button" class="lp-ghost lp-wide" disabled={busy} onclick={requestRefund}>{busy ? 'Илгээж байна…' : 'Хүсэлт илгээх'}</button>
+				<button type="button" class="lp-link" disabled={busy} onclick={()=>confirmId=null}>Болих</button>
+			</div>
+		{:else}
+			<button type="button" class="lp-link" onclick={()=>confirmId=order.id}>Буцаалт хүсэх</button>
+		{/if}
+	{/if}
+	{#if !view.terminal}
+		<button class="lp-ghost lp-wide" disabled={checkout.checkingOrder} onclick={()=>checkout.refreshOrder()}>
+			{checkout.checkingOrder ? 'Шалгаж байна…' : 'Төлөв шинэчлэх'}
+		</button>
+		<small class="lp-channel">Төлөв 5 секунд тутам автоматаар шинэчлэгдэнэ.</small>
+	{/if}
+	{#if checkout.statusError}<p class="lp-note is-error" role="alert">{checkout.statusError} <button type="button" class="lp-link" onclick={()=>location.reload()}>Хуудас шинэчлэх</button></p>{/if}
+	{#if checkout.orderError}<p class="lp-note is-error" role="alert">{checkout.orderError}</p>{/if}
+	{#if PAYABLE.includes(order.status) && !checkout.statusError && !checkout.paymentOpening}
 		<button type="button" class="lp-cta" onclick={pay} disabled={busy}>{busy ? 'Нээж байна…' : `Төлөх · ${formatMnt(order.amountMnt)}`}</button>
 	{/if}
 	{#if error}<p class="lp-note is-error" role="alert">{error}</p>{/if}
 
-	{#if view.terminal || pendingWait}
-		<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.startOver()}>Дахин цэнэглэх</button>
+	{#if view.terminal}
+		<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.startOver()}>{fruit ? 'Дахин захиалах' : 'Энэ аккаунтаа дахин цэнэглэх'}</button>
+		<button type="button" class="lp-link" disabled={checkout.switching} onclick={async()=>{try{await checkout.switchAccount();}catch(e){error=(e as Error).message;}}}>Өөр аккаунт цэнэглэх</button>
 	{/if}
 </div>

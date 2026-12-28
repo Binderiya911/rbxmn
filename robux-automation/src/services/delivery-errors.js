@@ -27,9 +27,9 @@ const NEXT_STEP = {
   CREDENTIAL_DECRYPT_FAILED: {
     action: ACTION.FIX,
     message: 'Bot-ийн нэвтрэх мэдээллийг задалж чадсангүй — CREDENTIAL_KEY солигдсон байна. '
-      + 'Админ → Bot аккаунт хэсэгт cookie болон 2FA секретийг дахин оруулна уу.'
+      + 'Админ / Bot аккаунт хэсэгт cookie болон 2FA секретийг дахин оруулна уу.'
   },
-  GROUP_NOT_CONFIGURED: { action: ACTION.FIX, hint: 'Админ → Группын тохиргоо хэсгээс тохируулна уу.' },
+  GROUP_NOT_CONFIGURED: { action: ACTION.FIX, hint: 'Админ / Группын тохиргоо хэсгээс тохируулна уу.' },
   GROUP_PERMISSION_DENIED: { action: ACTION.FIX },
   INSUFFICIENT_GROUP_FUNDS: { action: ACTION.FIX, hint: 'Группд Robux цэнэглээд дахин оролдоно уу.' },
   TOTP_NOT_CONFIGURED: { action: ACTION.FIX },
@@ -61,7 +61,7 @@ function fromStatus(error) {
     return {
       action: ACTION.FIX,
       message: 'Roblox bot аккаунтыг таньсангүй — cookie хүчингүй болсон байна. '
-        + 'Админ → Bot аккаунт хэсэгт шинэ cookie оруулна уу.'
+        + 'Админ / Bot аккаунт хэсэгт шинэ cookie оруулна уу.'
     };
   }
   if (status === 403) {
@@ -114,7 +114,7 @@ function describeDeliveryFailure(error) {
   if (error.csrfFailure) {
     return {
       message: 'Roblox-той нэвтрэх холболт тогтоож чадсангүй. Bot-ийн cookie хүчингүй болсон '
-        + 'байж магадгүй — Админ → Bot аккаунт хэсэгт шинэчилнэ үү. Robux хөдлөөгүй.',
+        + 'байж магадгүй — Админ / Bot аккаунт хэсэгт шинэчилнэ үү. Robux хөдлөөгүй.',
       code: error.code || null,
       action: ACTION.FIX,
       httpStatus: 409

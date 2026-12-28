@@ -8,6 +8,25 @@
 const { run } = require('./helpers');
 
 module.exports = function applyPaymentSchema(db) {
+  // A Wire event identifies the intent, not our order. Reserve the retry key
+  // before talking to Wire, and retain canceled attempts for reconciliation.
+  run(db, 'Wire checkout attempts', `CREATE TABLE IF NOT EXISTS wire_checkouts (
+    id SERIAL PRIMARY KEY,
+    payment_reference TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    owner_id INTEGER NOT NULL,
+    amount_mnt INTEGER NOT NULL CHECK (amount_mnt > 0),
+    return_url TEXT NOT NULL,
+    retry_key TEXT UNIQUE NOT NULL,
+    intent_id TEXT UNIQUE,
+    checkout_url TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    canceled_at TIMESTAMPTZ
+  )`);
+  run(db, 'one active Wire checkout per reference', `CREATE UNIQUE INDEX IF NOT EXISTS
+    wire_active_reference ON wire_checkouts(payment_reference) WHERE canceled_at IS NULL`);
+
   // Every confirmation a payment provider has ever sent us, applied or not.
   //
   // A gateway will re-send a callback on timeout, on retry, and sometimes for

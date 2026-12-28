@@ -10,6 +10,9 @@ const { run, addMissingColumns, widenToBigint } = require('./helpers');
 
 // Columns added after the table first shipped, oldest first.
 const ADDED_COLUMNS = [
+  ['refund_requested_at', 'TIMESTAMPTZ'],
+  ['refund_admin_id', 'INTEGER'],
+  ['refunded_at', 'TIMESTAMPTZ'],
   ['universe_id', 'BIGINT'],
   ['listed_price', 'INTEGER'],
   ['amount_mnt', 'INTEGER'],

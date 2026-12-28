@@ -6,6 +6,7 @@
 // to hold every order ever placed just to add them up.
 
 import { $, escapeHtml, showResult } from '../common/dom.js';
+import { productIcon } from './product.js';
 import { request } from '../common/api.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
 
@@ -37,7 +38,7 @@ let activeFilters = { from: '', to: '', search: '' };
    The periods, as presets
    ============================================================ */
 
-const todayRobux = (stats) => `${formatNumber(stats.today?.robux || 0)} Robux`;
+const todayRobux = (stats) => formatNumber(stats.today?.robux || 0);
 
 function renderPresets() {
   $('sales-presets').innerHTML = PERIODS.map(([key, label]) => `
@@ -73,6 +74,7 @@ function applyPreset(key) {
 export async function loadSalesStats() {
   try {
     const data = await request('/admin/orders/stats', undefined, 'Борлуулалтын тоог авч чадсангүй.');
+    const firstLoad = !periodRanges.today;
     periodRanges = data.periods || {};
     // The one figure still read rather than searched for: today's payout, in
     // the strip at the top of the page.
@@ -81,7 +83,7 @@ export async function loadSalesStats() {
 
     // The drill-down opens on today: the range an admin wants nine times out
     // of ten, and the only one they never have to think about.
-    if (!$('sales-from').value && !$('sales-to').value) applyPreset('today');
+    if (firstLoad && !$('sales-from').value && !$('sales-to').value) applyPreset('today');
     markActivePreset();
   } catch (error) {
     // The presets are what this call is for. Without them the date boxes
@@ -98,6 +100,7 @@ function currentFilters() {
   return {
     from: $('sales-from').value,
     to: $('sales-to').value,
+    product: $('sales-product').value,
     search: $('sales-search').value.trim()
   };
 }
@@ -110,7 +113,7 @@ function describeRange({ from, to }) {
 }
 
 function salesRow(sale) {
-  const isGroup = sale.deliveryMethod === 'group';
+  const method = { fruit:'Blox Fruits', group:'Группээр', manual:'Messenger', robux_send:'Robux Send' }[sale.deliveryMethod] || 'Game Pass';
   const reference = sale.paymentReference
     ? `<span class="ref-code">${escapeHtml(sale.paymentReference)}</span>`
     : '<small class="dim">—</small>';
@@ -119,17 +122,19 @@ function salesRow(sale) {
       <td data-label="Огноо">${escapeHtml(formatStoredDateTime(sale.completedAt))}</td>
       <td data-label="Хэрэглэгч">
         <strong>${escapeHtml(sale.username)}</strong>
-        <small>Roblox ID ${escapeHtml(sale.robloxId)} · ${isGroup ? 'Группээр' : 'Pass'}</small>
+        <small>Roblox ID ${escapeHtml(sale.robloxId)} · ${method}</small>
       </td>
       <td data-label="Лавлах">${reference}</td>
-      <td data-label="Robux" class="tabular">${formatNumber(sale.robux)} Robux</td>
+      <td data-label="Бараа" class="tabular"><div class="ordered-product">${productIcon(sale.productName)}${sale.productName ? escapeHtml(sale.productName) : formatNumber(sale.robux)+' Robux'}</div></td>
       <td data-label="Дүн" class="tabular">${formatMnt(sale.mnt)}</td>
     </tr>`;
 }
 
 // `append` is what separates "Илүү ихийг харах" from a fresh search: one
 // request serves both, and only the handling of the rows differs.
+let latestSearch = 0;
 async function loadSales({ append = false } = {}) {
+  const requestId = ++latestSearch;
   const filters = append ? activeFilters : currentFilters();
   const offset = append ? loaded : 0;
 
@@ -137,6 +142,7 @@ async function loadSales({ append = false } = {}) {
   if (filters.from) query.set('from', filters.from);
   if (filters.to) query.set('to', filters.to);
   if (filters.search) query.set('search', filters.search);
+  if (filters.product) query.set('product', filters.product);
 
   const more = $('sales-more');
   more.hidden = true;
@@ -153,6 +159,7 @@ async function loadSales({ append = false } = {}) {
       'Борлуулалтыг хайж чадсангүй.'
     );
 
+    if (requestId !== latestSearch) return;
     activeFilters = filters;
     loaded = offset + data.sales.length;
 
@@ -172,12 +179,14 @@ async function loadSales({ append = false } = {}) {
     $('sales-summary').innerHTML = `
       ${escapeHtml(describeRange(filters))}${term} ·
       <strong>${formatNumber(data.totals.orders)}</strong> захиалга ·
-      <strong>${formatNumber(data.totals.robux)} Robux</strong> ·
+      ${filters.product === 'fruit' ? '' : '<strong>' + formatNumber(data.totals.robux) + ' Robux</strong> ·'}
+      ${filters.product === 'robux' ? '' : '<strong>' + formatNumber(data.totals.fruits) + ' жимс</strong> ·'}
       <strong>${formatMnt(data.totals.mnt)}</strong>`;
 
     more.hidden = !data.hasMore;
     $('sales-result').hidden = true;
   } catch (error) {
+    if (requestId !== latestSearch) return;
     if (!append) {
       $('sales-results').innerHTML =
         '<tr><td class="empty-cell" colspan="5">Борлуулалтыг харуулж чадсангүй.</td></tr>';
@@ -205,7 +214,9 @@ export function initSales() {
     $(id).addEventListener('change', markActivePreset);
   });
 
+  $('sales-product').addEventListener('change', () => loadSales());
   $('sales-reset').addEventListener('click', () => {
+    $('sales-product').value = '';
     $('sales-search').value = '';
     applyPreset('today');
     loadSales();

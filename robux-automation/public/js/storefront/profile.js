@@ -42,6 +42,10 @@ export async function loadProfile() {
   renderLoading($('profile-info'), { rows: 3 });
   try {
     const data = await request('/profile');
+    if (state.username && data.user.username !== state.username) {
+      throw new Error('Аккаунт солигдсон байна.');
+    }
+    state.recipientId = String(data.user.id);
     const orders = data.gamePasses || [];
     const delivered = orders
       .filter((order) => order.status === 'completed')

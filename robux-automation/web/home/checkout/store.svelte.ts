@@ -1,41 +1,19 @@
-// The landing page's checkout: amount → recharge method → pay → track, on
+// The landing page's checkout: amount / recharge method / pay / track, on
 // one card.
 //
-// Two backends drive the same state. The real one calls the endpoints /app
-// uses. The demo one fakes the signed-in buyer, the group check, the Robux
-// Send limits and the payment, so the page can be designed and reviewed end
-// to end before those systems are live. Demo runs only on localhost or in a
-// build made with VITE_CHECKOUT_DEMO=1 — never on a deployed site by
-// accident, because a faked "paid" screen in front of a real buyer would be
-// a lie. Add ?real to a localhost URL to use the real endpoints instead.
 
 import { request, jsonBody } from '../../../public/js/common/api.js';
+import { confirmTopup, rememberCheckout, takeCheckout } from '../../../public/js/storefront/confirm-topup.js';
 import { signInHere } from '../../../public/js/storefront/oauth.js';
 import { statusView, isOpen } from '../../../public/js/storefront/order-status-view.js';
 import { takeIntent, rememberIntent } from '../../../public/js/storefront/topup.js';
-import { demo, type Scenario } from './demo.svelte';
-
-// `?real` on localhost switches the demo off to exercise the real endpoints.
-export const DEMO =
-  (import.meta.env.VITE_CHECKOUT_DEMO === '1' || ['localhost', '127.0.0.1'].includes(window.location.hostname)) &&
-  !new URLSearchParams(window.location.search).has('real');
-
+import { quoteRobux, parseAmount, fruitById } from '../../../public/js/common/shop.mjs';
 export const RETURN_PATH = '/#checkout';
 
-/** Packages up to this size are the main grid; bigger ones fold away. */
-export const MAIN_MAX = 1000;
-
-export type Package = {
-  id: number;
-  robuxAmount: number;
-  priceMnt: number;
-  discountPercent: number;
-  effectivePriceMnt: number;
-};
-
+export type Package = NonNullable<ReturnType<typeof quoteRobux>>;
 export type LiveEvent = { name: string; bonusPercent: number; endsAt: string };
 
-export type MethodId = 'group' | 'robux_send' | 'gamepass';
+export type MethodId = 'fruit' | 'group' | 'robux_send' | 'gamepass';
 
 export type MethodView = {
   id: MethodId;
@@ -47,9 +25,11 @@ export type MethodView = {
   reason: string;
 };
 
-/** What the server (or the demo) says this buyer can use. */
+/** What the server says this buyer can use. */
 export type Access = {
   group: {
+    enabled?: boolean;
+    membershipKnown?: boolean;
     unlocked: boolean;
     member: boolean;
     daysRemaining: number;
@@ -60,8 +40,8 @@ export type Access = {
     hasPurchase: boolean;
     purchaseDaysRemaining: number;
   };
-  send: { available: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null };
-  pending: { available: boolean; reason: string };
+  send: { available: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
+  pending: { available: boolean; universeIds?: string[]; reason: string };
 };
 
 export type Order = {
@@ -70,8 +50,11 @@ export type Order = {
   amountMnt: number;
   status: string;
   method: MethodId;
+  productName?: string;
   robux: number;
   bonusPercent: number;
+  completedAt?: string;
+  refundRequestedAt?: string;
   rejectionReason?: string | null;
 };
 
@@ -81,13 +64,16 @@ type OrderRow = {
   payment_reference: string;
   amount_mnt: number;
   delivery_method: string;
+  name?: string;
   price: number;
   delivered_robux?: number;
   bonus_percent?: number;
+  completed_at?: string;
+  refund_requested_at?: string;
   rejection_reason?: string | null;
 };
 
-const asMethod = (value: string): MethodId => (value === 'group' || value === 'robux_send' ? value : 'gamepass');
+const asMethod = (value: string): MethodId => (value === 'fruit' || value === 'group' || value === 'robux_send' ? value : 'gamepass');
 
 const fromRow = (row: OrderRow): Order => ({
   id: row.id,
@@ -95,25 +81,38 @@ const fromRow = (row: OrderRow): Order => ({
   amountMnt: Number(row.amount_mnt),
   status: row.status,
   method: asMethod(row.delivery_method),
+  productName: row.delivery_method === 'fruit' ? row.name : undefined,
   robux: Number(row.delivered_robux || row.price),
   bonusPercent: Number(row.bonus_percent) || 0,
+  completedAt: row.completed_at,
+  refundRequestedAt: row.refund_requested_at,
   rejectionReason: row.rejection_reason
 });
 
 const formatN = (n: number) => new Intl.NumberFormat('mn-MN').format(n);
 
 class Checkout {
-  readonly demo = DEMO;
 
-  packages = $state<Package[]>([]);
-  catalogue = $state<'loading' | 'ready' | 'error'>('loading');
-  pricePer100 = $state(0);
+  shop = $state<'robux' | 'fruit'>('robux');
+  amount = $state('');
+  fruitId = $state('');
+  fruit = $derived(this.shop === 'fruit' ? fruitById(this.fruitId) : null);
   event = $state<LiveEvent | null>(null);
 
-  selectedId = $state<number | null>(null);
+
 
   session = $state<'unknown' | 'out' | 'in'>('unknown');
   username = $state('');
+  userId = $state('');
+  universeId = $state('');
+  gateway = $state(false);
+  wire = $state(false);
+  checkingOrder = $state(false);
+  statusError = $state('');
+  private reviewedOrder: number | null = null;
+  switching = $state(false);
+  paymentOpening = $state(false);
+  orderError = $state('');
   levelDiscount = $state(0);
   phone = $state<'unknown' | 'missing' | 'linked'>('unknown');
 
@@ -131,59 +130,44 @@ class Checkout {
   /** Our Facebook page, for admin-delivered orders once paid. */
   contactUrl = $state<string | null>(null);
 
-  selected = $derived(this.packages.find((pkg) => pkg.id === this.selectedId) ?? null);
-  mainPackages = $derived(this.packages.filter((pkg) => pkg.robuxAmount <= MAIN_MAX));
-  bigPackages = $derived(this.packages.filter((pkg) => pkg.robuxAmount > MAIN_MAX));
-
-  bestValueId = $derived.by(() => {
-    if (this.packages.length < 2) return null;
-    const rate = (pkg: Package) => pkg.effectivePriceMnt / pkg.robuxAmount;
-    const sorted = [...this.packages].sort((a, b) => rate(a) - rate(b));
-    return rate(sorted[0]) < rate(sorted[1]) - 1e-9 ? sorted[0].id : null;
-  });
+  selected = $derived(this.shop === 'fruit'
+    ? (this.fruit ? quoteRobux(this.fruit.amount) : null)
+    : quoteRobux(parseAmount(this.amount), this.levelDiscount));
 
   priceFor(pkg: Package) {
-    return Math.round(pkg.effectivePriceMnt * (1 - this.levelDiscount / 100));
+    return pkg.total;
   }
 
   bonusFor(pkg: Package) {
-    return this.event ? Math.floor((pkg.robuxAmount * this.event.bonusPercent) / 100) : 0;
+    return this.event && !this.fruit ? Math.round(pkg.robuxAmount * (this.event.bonusPercent / 100)) : 0;
   }
 
   /** The three recharge methods, as the card shows them for this amount. */
   methods = $derived.by<MethodView[]>(() => {
+    if (this.shop === 'fruit') return [{
+      id:'fruit', title:'Permanent Fruit', tag:'Blox Fruits', eta:'Оператор хүргэнэ',
+      detail:'Захиалгын кодоо Facebook хуудсанд илгээнэ үү.', available:true, reason:''
+    }];
     const a = this.access;
-    const robux = this.selected?.robuxAmount ?? 0;
+    const robux = this.selected ? this.selected.robuxAmount + this.bonusFor(this.selected) : 0;
     const sendCap = a ? Math.min(a.send.dailyLeft, a.send.monthlyLeft) : 0;
 
     const group: MethodView = {
       id: 'group',
       title: 'Шууд цэнэглэлт',
-      tag: 'Group payout',
+      tag: 'VIP',
       eta: 'Төлбөр баталгаажмагц шууд',
-      detail: 'Манай группээр дамжуулан аккаунт руу тань шууд орно.',
+      detail: 'Админд бичих шаардлагагүй. Группээр автоматаар орно.',
       available: Boolean(a?.group.unlocked),
-      reason: !a
-        ? ''
-        : a.group.unlocked
-          ? ''
-          : a.group.newUser
-            ? a.group.hasPurchase
-              ? `${a.group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ (анхны худалдан авалтаас хойш ${a.group.requiredDays} хоног).`
-              : `Шинэ хэрэглэгчид боломжгүй. Энэ аккаунтаар манай сайтаас Robux худалдан авснаас хойш ${a.group.requiredDays} хоногийн дараа нээгдэнэ.`
-            : a.group.member
-              ? `${a.group.daysRemaining} хоногийн дараа нээгдэнэ.`
-              : 'Манай группд нэгдээд 14 хоног болоход автоматаар идэвхжинэ.'
+      reason: 'VIP эрх нээгдээгүй байна.'
     };
 
     const send: MethodView = {
       id: 'robux_send',
-      title: 'Админтай холбогдож шууд цэнэглэх',
+      title: 'Админаар цэнэглүүлэх',
       tag: 'Robux Send',
       eta: '5–15 минутад',
-      detail: a
-        ? `Өдөрт ${formatN(a.send.dailyMax)}, сард ${formatN(a.send.monthlyMax)} Robux хүртэл. Танд өнөөдөр ${formatN(sendCap)} үлдсэн.`
-        : `Өдөрт 500, сард 1,000 Robux хүртэл.`,
+      detail: 'Төлсний дараа кодоо админд илгээнэ. Одоо ' + formatN(sendCap) + ' Robux хүртэл.',
       available: Boolean(a?.send.available) && robux > 0 && robux <= sendCap,
       reason: !a
         ? ''
@@ -198,16 +182,16 @@ class Checkout {
       id: 'gamepass',
       title: 'Энгийн цэнэглэлт',
       tag: 'Pending Robux',
-      eta: '6–7 хоногийн дараа',
-      detail: 'Gamepass-аар орж, Roblox-ийн Pending хугацааны дараа ашиглах боломжтой болно.',
+      eta: '5 орчим хоног хүлээнэ',
+      detail: 'Game Pass зарагдсаны дараа Pending хэсэгт орно. Энэ хугацаанд зарцуулах боломжгүй.',
       available: Boolean(a?.pending.available),
       reason: a && !a.pending.available ? a.pending.reason : ''
     };
 
-    return [group, send, pending];
+    return [group, pending, send];
   });
 
-  /** Group payout if it is open, else the fastest one that fits the amount. */
+  /** Prefer VIP, then self-service before the admin-assisted route. */
   private autoPick() {
     if (this.methodPinned) {
       const current = this.methods.find((m) => m.id === this.method);
@@ -221,31 +205,13 @@ class Checkout {
   // ------------------------------------------------------------------
 
   async boot() {
-    await Promise.all([this.loadCatalogue(), this.loadPricing(), this.loadEvent(), this.restoreSession(), this.loadContact()]);
+    await Promise.all([this.loadEvent(), this.restoreSession(), this.loadContact()]);
+    if (this.selected && this.session === 'in' && this.phone === 'linked') this.syncMethod();
 
     const intent = takeIntent();
-    if (intent?.kind === 'package' && this.packages.some((pkg) => pkg.id === intent.packageId)) {
-      this.select(intent.packageId);
-    }
-  }
-
-  async loadCatalogue() {
-    this.catalogue = 'loading';
-    try {
-      const data = await request('/packages');
-      this.packages = [...(data.packages || [])].sort((a: Package, b: Package) => a.robuxAmount - b.robuxAmount);
-      this.catalogue = 'ready';
-    } catch {
-      this.catalogue = 'error';
-    }
-  }
-
-  async loadPricing() {
-    try {
-      this.pricePer100 = Number((await request('/pricing')).pricePer100) || 0;
-    } catch {
-      this.pricePer100 = 0;
-    }
+    if (intent?.kind === 'fruit' && fruitById(intent.fruitId)) this.chooseFruit(intent.fruitId);
+    else if (intent?.kind === 'quantity' && quoteRobux(intent.value)) this.enterAmount(String(intent.value));
+    else if (new URLSearchParams(location.search).get('shop') === 'fruit') this.changeShop('fruit');
   }
 
   async loadEvent() {
@@ -259,25 +225,26 @@ class Checkout {
 
   async loadContact() {
     try {
-      this.contactUrl = (await request('/payments/methods')).contactUrl || null;
+      const data = await request('/payments/methods');
+      this.gateway = Boolean(data.available ?? data.bonum);
+      this.wire = data.provider === 'wire';
+      this.contactUrl = data.contactUrl || null;
     } catch {
       this.contactUrl = null;
     }
   }
 
   async restoreSession() {
-    if (this.demo) {
-      this.session = 'in';
-      this.username = demo.username;
-      this.phone = 'linked';
-      return;
-    }
     try {
       const data = await request('/profile');
       this.session = 'in';
       this.username = data.user?.username || '';
+      this.userId = String(data.user.id);
       this.levelDiscount = Number(data.level?.discountPercent) || 0;
-      const open = (data.gamePasses || []).find((row: OrderRow) => isOpen(row.status));
+      const returned = takeCheckout();
+      const rows: OrderRow[] = data.gamePasses || [];
+      const open = rows.find(row => String(row.id) === returned) ||
+        rows.filter(row => isOpen(row.status)).sort((a,b) => b.id - a.id)[0];
       if (open) this.showOrder(fromRow(open));
       const phone = await request('/phone/status').catch(() => ({ linked: false }));
       this.phone = phone.linked ? 'linked' : 'missing';
@@ -290,9 +257,32 @@ class Checkout {
   // Amount and methods
   // ------------------------------------------------------------------
 
-  select(id: number) {
-    if (this.order) return;
-    this.selectedId = id;
+  changeShop(shop: 'fruit' | 'robux') {
+    if (this.order || this.paymentOpening) return;
+    this.shop = shop;
+    this.methodPinned = false;
+    this.method = null;
+    this.joinPrompt = null;
+    if (this.selected) this.syncMethod();
+  }
+
+  chooseFruit(id:string) {
+    if (this.order || this.paymentOpening) return;
+    this.fruitId = id;
+    this.changeShop('fruit');
+  }
+
+  enterAmount(text:string) {
+    if (this.order || this.paymentOpening) return;
+    this.amount = text;
+    if (this.selected) this.syncMethod();
+  }
+
+  private syncMethod() {
+    if (this.shop === 'fruit') {
+      this.method = 'fruit';
+      return;
+    }
     if (this.session === 'in' && this.phone === 'linked') {
       if (this.accessState === 'idle' || this.accessState === 'error') this.checkAccess();
       else this.autoPick();
@@ -301,36 +291,38 @@ class Checkout {
 
   pick(id: MethodId) {
     const view = this.methods.find((m) => m.id === id);
-    if (!view?.available) return;
+    if (this.paymentOpening || !view?.available) return;
     this.method = id;
     this.methodPinned = true;
   }
 
   /** The automatic check: group membership, Robux Send room, pending route. */
   async checkAccess() {
+    if (this.accessState === 'checking') return;
     this.accessState = 'checking';
     try {
-      this.access = this.demo ? await demo.access() : await this.realAccess();
+      this.access = await this.realAccess();
+      const ids = this.access.pending.universeIds || [];
+      if (!ids.includes(this.universeId)) this.universeId = ids.length === 1 ? ids[0] : '';
       this.accessState = 'ready';
       this.autoPick();
     } catch {
+      this.method = null;
       this.access = null;
       this.accessState = 'error';
     }
   }
 
   private async realAccess(): Promise<Access> {
-    const [eligibility, membership] = await Promise.all([
-      request('/order/eligibility'),
-      request('/group/membership').catch(() => null)
-    ]);
-    const m = eligibility.methods;
+    const {methods: m} = await request('/order/eligibility');
+    const membership = m.group?.newUser ? await request('/group/membership').catch(() => null) : null;
     const send = m?.robuxSend;
-    const sendFriend = send?.available
-      ? await request('/robux-send/status?checkFriend=1').then((d: { isFriend: boolean | null }) => d.isFriend).catch(() => null)
-      : null;
+    // Checking friendship can accept a Roblox request. Only do it for the selected route.
+    const sendFriend = null;
     return {
       group: {
+        enabled: Boolean(m.group?.visible),
+        membershipKnown: typeof (m.group?.isMember ?? membership?.isMember) === 'boolean',
         unlocked: Boolean(m?.group?.visible && m.group.eligible),
         member: Boolean(m?.group?.isMember ?? membership?.isMember),
         daysRemaining: Number(m?.group?.daysRemaining ?? membership?.daysRemaining ?? 14),
@@ -346,10 +338,12 @@ class Checkout {
         monthlyLeft: Number(send?.buyerRemaining) || 0,
         dailyMax: 500,
         monthlyMax: 1000,
+        profileUrl: send?.botProfileUrl,
         friend: sendFriend
       },
       pending: {
         available: Boolean(m?.gamepass && !m.gamepass.disabled && m.gamepass.universeIds?.length),
+        universeIds: m.gamepass?.universeIds || [],
         reason: m?.gamepass?.disabled
           ? 'Одоогоор боломжгүй байна.'
           : 'Roblox-д нэвтрэхдээ тоглоомоо сонгоогүй байна. Дахин нэвтэрч тоглоомоо тэмдэглэнэ үү.'
@@ -357,73 +351,85 @@ class Checkout {
     };
   }
 
-  /** Opens the group page in a new tab; the demo pretends it was joined. */
   joinGroup() {
-    if (this.demo) {
-      demo.join();
-      return;
-    }
     const url = this.joinPrompt?.groupUrl || this.access?.group.groupUrl;
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   }
 
+  async switchAccount() {
+    if (this.switching) return;
+    this.switching = true;
+    try {
+      await this.signIn();
+    } finally { this.switching = false; }
+  }
+
   async signIn() {
-    if (this.selected) rememberIntent({ kind: 'package', packageId: this.selected.id });
+    if (this.fruit) rememberIntent({kind:'fruit', fruitId:this.fruit.id});
+    else if (this.selected) rememberIntent({kind:'quantity', value:this.selected.robuxAmount});
     await signInHere(RETURN_PATH);
   }
 
   async linkPhone(phoneNumber: string) {
     await request('/phone/link', jsonBody('POST', { phoneNumber }), 'Утасны дугаар холбогдсонгүй.');
     this.phone = 'linked';
-    if (this.selected) this.checkAccess();
+    if (this.selected) this.syncMethod();
   }
 
   // ------------------------------------------------------------------
   // Pay and track
   // ------------------------------------------------------------------
 
-  /** Creates the order and goes straight to payment. */
-  async pay() {
-    if (!this.selected || !this.method) return;
-    if (this.demo) {
-      this.showOrder(demo.order(this.selected, this.method, this.priceFor(this.selected), this.event?.bonusPercent || 0));
-      await this.openPayment();
-      return;
-    }
-    const url =
-      this.method === 'group' ? '/create-group-order' : this.method === 'robux_send' ? '/create-robux-send-order' : '/create-gamepass';
-    const created = await request(url, jsonBody('POST', { packageId: this.selected.id }), 'Захиалга үүсгэж чадсангүй.');
-    this.showOrder({
-      id: created.orderId,
-      reference: created.paymentReference,
-      amountMnt: Number(created.amountMnt),
-      status: created.status || 'awaiting_payment',
-      method: asMethod(created.deliveryMethod),
-      robux: Number(created.deliveredRobux || created.requestedRobux),
-      bonusPercent: Number(created.bonusPercent) || 0
-    });
-    await this.openPayment();
+  async review(method: MethodId, robux: number, amountMnt: number, productName?:string) {
+    return confirmTopup({ username: this.username, method, robux, amountMnt, productName,
+      switchAccount: () => this.switchAccount() });
   }
 
-  /**
-   * Bonum hosted checkout (QPay, bank app, card). Leaves the page. The server
-   * first checks the buyer is in our Roblox group; if not, the join prompt
-   * opens instead and payment waits until they have joined.
-   */
+  async pay() {
+    const pkg = this.selected, method = this.method;
+    const fruit = this.fruit;
+    if (!pkg || !method || this.order || this.paymentOpening || (method === 'fruit') !== Boolean(fruit)) return;
+    if (!fruit && (!this.access || this.accessState !== 'ready')) return;
+    const robux = fruit ? 0 : pkg.robuxAmount + this.bonusFor(pkg);
+    const price = this.priceFor(pkg);
+    if (!await this.review(method, robux, price, fruit?.title)) return;
+    if (fruit !== this.fruit || method !== this.method || this.selected !== pkg || price !== this.priceFor(pkg)) return;
+    this.paymentOpening = true;
+    try {
+      const url = fruit ? '/create-fruit-order' : method === 'group' ? '/create-group-order' : method === 'robux_send' ? '/create-robux-send-order' : '/create-gamepass';
+      const created = await request(url, jsonBody('POST', {
+        ...(fruit ? {fruitId:fruit.id} : {robuxAmount:pkg.robuxAmount}), recipientId: this.userId,
+        universeId: method === 'gamepass' ? this.universeId : undefined
+      }), 'Захиалга үүсгэж чадсангүй.');
+      this.showOrder({
+        id: created.orderId,
+        reference: created.paymentReference,
+        productName: created.productName,
+        amountMnt: Number(created.amountMnt),
+        status: created.status || 'awaiting_payment',
+        method: asMethod(created.deliveryMethod || method),
+        robux: Number(created.deliveredRobux || created.requestedRobux),
+        bonusPercent: Number(created.bonusPercent) || 0
+      });
+      const actual = this.order as Order | null;
+      if (!actual || actual.method !== method || actual.productName !== fruit?.title || actual.amountMnt !== price || actual.robux !== robux) return;
+      this.reviewedOrder = actual.id;
+      await this.openPayment();
+    } finally { this.paymentOpening = false; }
+  }
+
   async openPayment() {
-    if (!this.order) return;
-    if (this.demo) {
-      if (demo.scenario === 'new' && !this.joinPrompt) {
-        this.joinPrompt = { groupUrl: null, error: '' };
-        return;
-      }
-      this.joinPrompt = null;
-      demo.pay(this);
-      return;
+    const current = this.order;
+    if (!current || !['awaiting_payment','payment_rejected'].includes(current.status)) return;
+    this.orderError = '';
+    if (this.reviewedOrder !== current.id) {
+      if (!await this.review(current.method, current.robux, current.amountMnt, current.productName)) return;
+      if (this.order?.id !== current.id || this.order.status !== current.status) return;
+      this.reviewedOrder = current.id;
     }
     let data;
     try {
-      data = await request(`/orders/${this.order.id}/bonum-invoice`, { method: 'POST' }, 'Төлбөрийн хуудас нээж чадсангүй.');
+      data = await request(`/orders/${current.id}/checkout`, jsonBody('POST', { recipientId: this.userId, confirmed: true }), 'Төлбөрийн хуудас нээж чадсангүй.');
     } catch (e) {
       const body = (e as Error & { data?: { reason?: string; groupUrl?: string } }).data;
       if (body?.reason === 'group_join_required') {
@@ -435,52 +441,77 @@ class Checkout {
         };
         return;
       }
+      this.reviewedOrder = null;
       throw e;
     }
+    this.reviewedOrder = null;
     this.joinPrompt = null;
     const link = String(data.followUpLink || '');
-    if (!/^https:\/\//i.test(link) && !/^\/payments\/bonum\/mock-checkout\?/.test(link)) {
+    if (!/^https:\/\//i.test(link)) {
       throw new Error('Төлбөрийн хуудас нээж чадсангүй.');
     }
+    rememberCheckout(current.id);
     window.location.assign(link);
   }
 
   showOrder(order: Order) {
     this.order = order;
-    if (!this.demo) this.poll();
+    this.poll();
+  }
+
+  async requestRefund(order: Order) {
+    if (this.order?.id !== order.id) return;
+    const result = await request(`/orders/${order.id}/refund`, jsonBody('POST', {confirmed:true}));
+    if (this.order?.id === order.id && this.order.status === order.status) {
+      this.order = {...order, status:result.status};
+      this.statusError = this.orderError = '';
+    }
+  }
+
+  async refreshOrder() {
+    const order = this.order;
+    if (!order || this.checkingOrder) return;
+    this.checkingOrder = true;
+    try {
+      const data = await request('/profile');
+      const row = (data.gamePasses || []).find((item: OrderRow) => item.id === order.id);
+      if (String(data.user.id) !== this.userId || !row) {
+        this.statusError = 'Аккаунт өөрчлөгдсөн байж магадгүй. Хуудсаа шинэчилнэ үү.';
+        this.reviewedOrder = null;
+        return;
+      }
+      if (this.order?.id === order.id && this.order.status === order.status) {
+        this.order = fromRow(row);
+        this.statusError = '';
+        if (row.status !== order.status) this.orderError = '';
+      }
+    } catch {
+      this.statusError = 'Төлөв шинэчлэгдсэнгүй. Мөнгө суутгагдсан бол дахин төлөхгүйгээр төлөвөө шалгана уу.';
+    } finally { this.checkingOrder = false; }
   }
 
   private poll() {
     if (this.pollTimer) clearTimeout(this.pollTimer);
-    const order = this.order;
-    if (!order || statusView(order.status).terminal) return;
+    if (!this.order || statusView(this.order.status).terminal) return;
     this.pollTimer = setTimeout(async () => {
-      try {
-        const data = await request('/profile');
-        const row = (data.gamePasses || []).find((item: OrderRow) => item.id === order.id);
-        if (row && this.order?.id === order.id) this.order = fromRow(row);
-      } catch {
-        /* next tick */
-      }
+      if (!document.hidden) await this.refreshOrder();
       this.poll();
-    }, 4000);
+    }, 5000);
   }
 
   startOver() {
+    this.reviewedOrder = null;
+    this.orderError = this.statusError = '';
+    this.access = null;
+    this.accessState = 'idle';
+    this.universeId = '';
     if (this.pollTimer) clearTimeout(this.pollTimer);
-    if (this.demo) demo.stop();
     this.joinPrompt = null;
     this.order = null;
-    this.selectedId = null;
+    this.amount = '';
+    this.fruitId = '';
     this.method = null;
     this.methodPinned = false;
-  }
-
-  /** Demo only: re-run the checks after the scenario changes. */
-  setScenario(scenario: Scenario) {
-    demo.scenario = scenario;
-    this.methodPinned = false;
-    if (this.selected) this.checkAccess();
   }
 }
 

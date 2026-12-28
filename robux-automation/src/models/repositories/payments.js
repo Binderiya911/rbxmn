@@ -1,7 +1,33 @@
-const { isUniqueViolation } = require('../db-errors');
 // Gateway confirmations. The UNIQUE index behind claimPayment is what makes a
 // replayed webhook harmless.
 module.exports = (db) => ({
+  reserveWireCheckout: (order, callback) => {
+    db.get(`INSERT INTO wire_checkouts
+        (payment_reference, entity_type, entity_id, owner_id, amount_mnt, return_url, retry_key)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (payment_reference) WHERE canceled_at IS NULL
+      DO UPDATE SET payment_reference = EXCLUDED.payment_reference
+      RETURNING *`, [order.reference, order.entityType, order.entityId, order.ownerId,
+      order.amountMnt, order.returnUrl, order.retryKey], callback);
+  },
+
+  saveWireIntent: (id, intent, callback) => db.get(
+    `UPDATE wire_checkouts SET intent_id = ?
+      WHERE id = ? AND canceled_at IS NULL AND (intent_id IS NULL OR intent_id = ?) RETURNING *`,
+    [intent, id, intent], callback),
+
+  saveWireSession: (id, url, callback) => db.get(
+    `UPDATE wire_checkouts SET checkout_url = ?
+      WHERE id = ? AND canceled_at IS NULL AND (checkout_url IS NULL OR checkout_url = ?) RETURNING *`,
+    [url, id, url], callback),
+
+  cancelWireCheckout: (intent, callback) => db.run(
+    'UPDATE wire_checkouts SET canceled_at = CURRENT_TIMESTAMP WHERE intent_id = ? AND canceled_at IS NULL',
+    [intent], callback),
+
+  findWireCheckout: (intent, callback) => db.get(
+    'SELECT * FROM wire_checkouts WHERE intent_id = ?', [intent], callback),
+
   // Claims a provider transaction id. Winning the INSERT is what grants the
   // right to approve an order; losing it means this confirmation has already
   // been handled and the caller must stop rather than approve again.
@@ -10,7 +36,8 @@ module.exports = (db) => ({
   claimPayment: (payment, callback) => {
     const sql = `INSERT INTO payments
       (provider, provider_payment_id, payment_reference, amount_mnt, entity_type, entity_id, outcome, reason)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (provider, provider_payment_id) DO NOTHING RETURNING id`;
     db.run(sql, [
       payment.provider,
       payment.providerPaymentId,
@@ -21,14 +48,9 @@ module.exports = (db) => ({
       payment.outcome,
       payment.reason || null
     ], function(err) {
-      if (err) {
-        // A duplicate is the expected, healthy outcome of a retried webhook —
-        // reported rather than thrown so callers can no-op quietly.
-        if (isUniqueViolation(err)) {
-          return callback(null, { duplicate: true });
-        }
-        return callback(err, null);
-      }
+      if (err) return callback(err, null);
+      // Avoid aborting the enclosing Postgres transaction on an expected retry.
+      if (this.lastID == null) return callback(null, { duplicate: true });
       callback(null, { duplicate: false, id: this.lastID });
     });
   },

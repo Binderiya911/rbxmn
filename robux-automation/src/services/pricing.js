@@ -35,7 +35,7 @@ async function priceForPackage(
   const levelDiscountPercent = await getUserLevelDiscountPercent(dbHelpers, userId);
   const packageDiscountPercent = Number(pkg.discount_percent) || 0;
   const amountMnt = Math.round(
-    pkg.price_mnt * (1 - packageDiscountPercent / 100) * (1 - levelDiscountPercent / 100)
+    pkg.price_mnt * (100 - packageDiscountPercent) * (100 - levelDiscountPercent) / 10000
   );
 
   const baseRobux = pkg.robux_amount;

@@ -1,10 +1,4 @@
-// Paying through Bonum's hosted checkout (QPay, bank apps, card) — the only
-// way to pay. Bank transfer with an uploaded receipt was removed.
-//
-// The browser only ever gets a link to go to. Whether the payment counts is
-// decided by Bonum's signed webhook on the server — nothing this page does or
-// is redirected back with can approve an order.
-
+// The server selects the hosted gateway and verifies payment separately.
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request } from '../common/api.js';
 
@@ -15,14 +9,14 @@ let methodsPromise = null;
 function paymentInfo() {
   if (!methodsPromise) {
     methodsPromise = request('/payments/methods')
-      .then((data) => ({ bonum: Boolean(data.bonum), contactUrl: data.contactUrl || null }))
-      .catch(() => ({ bonum: false, contactUrl: null }));
+      .then((data) => ({ available: Boolean(data.available ?? data.bonum), contactUrl: data.contactUrl || null }))
+      .catch(() => ({ available: false, contactUrl: null }));
   }
   return methodsPromise;
 }
 
 export function onlinePaymentAvailable() {
-  return paymentInfo().then((info) => info.bonum);
+  return paymentInfo().then((info) => info.available);
 }
 
 export function contactUrl() {
@@ -30,7 +24,7 @@ export function contactUrl() {
 }
 
 /**
- * Shows the pay button while payment is owed — or, if Bonum is not switched
+ * Shows the pay button while payment is owed — or, if checkout is not switched
  * on, a note saying payment is unavailable, so the buyer is never left with
  * nothing to press and no idea why.
  */
@@ -44,20 +38,18 @@ export async function setOnlinePayVisible(prefix, owed) {
   if (box.hidden) $(`${prefix}online-pay-result`).hidden = true;
 }
 
-// Bonum's checkout is an https page; the test checkout (BONUM_MOCK) is a
-// path on this same site. Nothing else is ever navigated to.
 function isSafeCheckoutLink(link) {
   const value = String(link || '');
-  return /^https:\/\//i.test(value) || /^\/payments\/bonum\/mock-checkout\?/.test(value);
+  return /^https:\/\//i.test(value);
 }
 
 // Asks the server for the checkout link and goes there. Throws on refusal.
-async function openCheckout(url) {
-  const data = await request(url, { method: 'POST' }, 'Төлбөрийн хуудас нээж чадсангүй.');
+export async function openCheckout(url, options = { method: 'POST' }) {
+  const data = await request(url, options, 'Төлбөрийн хуудас нээж чадсангүй.');
   if (!isSafeCheckoutLink(data.followUpLink)) {
     throw new Error('Төлбөрийн хуудас нээж чадсангүй.');
   }
-  // Same tab: Bonum sends the buyer back when they finish, where the
+  // Same tab: the gateway sends the buyer back when they finish, where the
   // order's status will already reflect the webhook.
   window.location.assign(data.followUpLink);
 }
@@ -68,7 +60,7 @@ async function openCheckout(url) {
  * given, may take over a refusal (return true) — the order page uses it to
  * ask the buyer to join the group first; `retry` tries the payment again.
  */
-export function initOnlinePayButton(prefix, invoiceUrl, onRefused = null) {
+export function initOnlinePayButton(prefix, invoiceUrl, onRefused = null, review = null) {
   const button = $(`${prefix}online-pay-btn`);
   if (!button) return;
 
@@ -82,11 +74,16 @@ export function initOnlinePayButton(prefix, invoiceUrl, onRefused = null) {
 
     result.hidden = true;
     setLoading(button, true, 'Шалгаж байна…');
+    let options;
     try {
-      await openCheckout(url);
+      if (review) {
+        options = await review();
+        if (!options) { setLoading(button, false); return; }
+      }
+      await openCheckout(url, options);
     } catch (error) {
       setLoading(button, false);
-      if (onRefused?.(error, () => openCheckout(url))) return;
+      if (onRefused?.(error, () => openCheckout(url, options))) return;
       showResult(result, error.message, true);
     }
   });

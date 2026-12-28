@@ -6,6 +6,8 @@
 // ones.
 
 import { $, escapeHtml, showResult } from '../common/dom.js';
+import { productIcon } from './product.js';
+import { tiers, fruits, quoteRobux } from '../common/shop.mjs';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber, formatDateTime } from '../common/format.js';
 
@@ -90,7 +92,7 @@ function renderEvents(events) {
       <div class="editable-row">
         <div>
           <strong>${escapeHtml(event.name)}</strong>
-          <small>+${Number(event.bonus_percent)}% · ${formatDateTime(new Date(event.starts_at))} → ${formatDateTime(new Date(event.ends_at))}</small>
+          <small>+${Number(event.bonus_percent)}% · ${formatDateTime(new Date(event.starts_at))} – ${formatDateTime(new Date(event.ends_at))}</small>
         </div>
         <div class="action-buttons">
           <span class="badge ${isActive ? 'badge-active' : ''}">${isActive ? 'Идэвхтэй' : 'Товлогдсон'}</span>
@@ -285,7 +287,20 @@ function initRobuxSendLimits() {
   });
 }
 
+export function renderShopPrices() {
+  $('shop-rates').innerHTML = tiers.map(({min,discount}, index) => {
+    const next = tiers[index + 1];
+    const range = formatNumber(min) + (next ? '–' + formatNumber(next.min - 1) : '+');
+    return `<div><strong>${range} Robux</strong><span>${quoteRobux(min).unitPrice} ₮ / Robux · ${discount}% хямдрал</span></div>`;
+  }).join('');
+  $('fruit-rates-title').textContent = 'Permanent Fruits · ' + fruits.length;
+  $('fruit-rates').innerHTML = [...fruits].sort((a,b) => a.name.localeCompare(b.name)).map(fruit =>
+    `<div>${productIcon(fruit.title)}<strong>${escapeHtml(fruit.name)}</strong><span>${formatMnt(quoteRobux(fruit.amount).total)}</span></div>`
+  ).join('');
+}
+
 export function initCatalog() {
+  renderShopPrices();
   initLevels();
   initEvents();
   initPackages();

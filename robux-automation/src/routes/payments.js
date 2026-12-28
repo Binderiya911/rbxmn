@@ -1,10 +1,4 @@
-// Bonum: the payment gateway's webhook, and the test checkout that stands in
-// for Bonum until real credentials exist.
-//
-// In their own file because the webhook is the only route on this server that
-// is deliberately unauthenticated *and* moves money, and that deserves to be
-// impossible to miss.
-
+// Server-to-server confirmations and hosted checkout configuration.
 const bodyParser = require('body-parser');
 const { writeLimiter, noStore } = require('../middleware/anti-scraping');
 
@@ -18,6 +12,9 @@ const rawBodyFallback = bodyParser.raw({ type: () => true, limit: '64kb' });
 // GATEWAY_CALLBACK_PATHS in anti-scraping.js.
 
 function registerPaymentRoutes(app, { paymentController }) {
+  app.post('/payments/wire/webhook', rawBodyFallback,
+    paymentController.handleWireWebhook.bind(paymentController));
+
   // Bonum's server-to-server notification. Authenticated by the
   // x-checksum-v2 HMAC, which the handler checks before reading anything.
   // Not behind writeLimiter: that bucket is per-IP, and every Bonum webhook
@@ -29,26 +26,11 @@ function registerPaymentRoutes(app, { paymentController }) {
     paymentController.handleBonumWebhook.bind(paymentController)
   );
 
-  // Whether the storefront can take payment, and whether it is the test one.
+  // Whether the storefront can take payment.
   app.get(
     '/payments/methods',
     noStore,
     paymentController.getPaymentMethods.bind(paymentController)
-  );
-
-  // Test checkout, only while BONUM_MOCK=1 and no real Bonum keys are set —
-  // both handlers answer 404 otherwise. Paying on it needs an admin session
-  // on a deployed site; see mockPayAllowed.
-  app.get(
-    '/payments/bonum/mock-checkout',
-    noStore,
-    paymentController.mockCheckoutPage.bind(paymentController)
-  );
-  app.post(
-    '/payments/bonum/mock-checkout/pay',
-    writeLimiter,
-    noStore,
-    paymentController.mockCheckoutPay.bind(paymentController)
   );
 }
 

@@ -43,6 +43,7 @@ export function setMethod(method) {
 }
 
 function selectedPackageRobux() {
+  if (state.customRobux) return state.customRobux;
   const pkg = state.packages.find((item) => item.id === state.selectedOrderPackageId);
   return pkg ? Number(pkg.robuxAmount) : 0;
 }
@@ -157,8 +158,8 @@ function renderSetup() {
     'setup-step-age',
     Boolean(readiness.ageOk),
     readiness.rated
-      ? `Одоогийн үнэлгээ ${readiness.minimumAge}+. Creator Dashboard → Maturity & Compliance асуулгыг шинэчилнэ үү.`
-      : 'Насны үнэлгээ хийгдээгүй. Creator Dashboard → Maturity & Compliance асуулгыг бөглөнө үү.'
+      ? `Одоогийн үнэлгээ ${readiness.minimumAge}+. Creator Dashboard / Maturity & Compliance асуулгыг шинэчилнэ үү.`
+      : 'Насны үнэлгээ хийгдээгүй. Creator Dashboard / Maturity & Compliance асуулгыг бөглөнө үү.'
   );
 }
 
@@ -248,8 +249,8 @@ function renderSupportLinks(url) {
 function newUserGroupText(group) {
   const days = group.requiredDays || 14;
   return group.hasPurchase
-    ? `Шууд цэнэглэлт ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ (анхны худалдан авалтаас хойш ${days} хоног).`
-    : `Шинэ хэрэглэгчид боломжгүй. Энэ аккаунтаар манай сайтаас Robux худалдан авснаас хойш ${days} хоногийн дараа нээгдэнэ.`;
+    ? `VIP · Анхны цэнэглэлтийн хугацаанаас ${group.purchaseDaysRemaining} хоног үлдлээ. Группт ${days} хоног гишүүн байх шаардлагатай.`
+    : `VIP · Анхны цэнэглэлт дууссанаас хойш ${days} хоног өнгөрч, группт ${days} хоног гишүүн байхад нээгдэнэ.`;
 }
 
 // Шууд: the countdown, or the join link for someone not yet in the group.
@@ -268,10 +269,10 @@ function renderGroupFields(group) {
   if (group.newUser) {
     note.textContent = group.hasPurchase
       ? `🔒 ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ`
-      : '🔒 Шинэ хэрэглэгчид боломжгүй';
+      : '🔒 Анхны цэнэглэлтээс хойш 14 хоног';
     $('group-status-text').textContent = newUserGroupText(group);
   } else if (group.eligible) {
-    note.textContent = 'Группээр шууд орно';
+    note.textContent = 'Админы оролцоогүй шууд орно';
     $('group-status-text').textContent = 'Таны аккаунт бэлэн. Төлбөр баталгаажмагц Robux шууд орно.';
   } else if (group.isMember) {
     note.textContent = `🔒 ${group.daysRemaining} хоног үлдсэн`;
@@ -401,7 +402,7 @@ export function initFulfilment() {
     updateCreateButtonState();
   });
 
-  // EXPERIMENT: let the server try the Private → Public switch via
+  // EXPERIMENT: let the server try the Private / Public switch via
   // universe:write. On refusal the message says to do it by hand.
   $('gamepass-make-public').addEventListener('click', async () => {
     const button = $('gamepass-make-public');

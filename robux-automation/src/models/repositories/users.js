@@ -68,7 +68,7 @@ module.exports = (db) => ({
   // binding a code to genuinely new customers.
   getUserCompletedOrderCount: (userId, callback) => {
     db.get(
-      `SELECT COUNT(*) AS count FROM game_passes WHERE user_id = ? AND status = ?`,
+      `SELECT COUNT(*) AS count FROM game_passes WHERE user_id = ? AND status = ? AND delivery_method <> 'fruit'`,
       [userId, ORDER_STATUS.COMPLETED],
       (err, row) => callback(err, err ? null : Number(row.count))
     );
