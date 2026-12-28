@@ -206,7 +206,9 @@ export function initOrder() {
       const review = state.paymentReview;
       const orderId = state.orderId;
       if (!review?.recipientId) throw new Error('Аккаунтаа шалгахын тулд хуудсаа шинэчилнэ үү.');
-      if (!await confirmTopup(review) || orderId !== state.orderId) return null;
+      const hasPurchase = state.methods?.group?.hasPurchase;
+      const firstTopup = typeof hasPurchase === 'boolean' ? !hasPurchase : undefined;
+      if (!await confirmTopup({ ...review, firstTopup }) || orderId !== state.orderId) return null;
       rememberCheckout(orderId);
       return jsonBody('POST', { recipientId: review.recipientId, confirmed: true });
     }

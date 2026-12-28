@@ -1,9 +1,58 @@
 import { formatMnt, formatNumber } from '../common/format.js';
 import { signInHere } from './oauth.js';
 
-// No "do not show again" flag. Every order, including a retry from history,
-// has its own recipient and payment review. Closing or Escape cancels it.
-export async function confirmTopup({ username, method, robux, amountMnt, productName, switchAccount }) {
+// What the buyer has to know at the moment of paying: when the Robux arrive.
+// `firstTopup` is undefined when we could not tell, and is then not claimed.
+export function payNotice(method, firstTopup) {
+  if (method === 'gamepass') return {
+    title: 'Robux 5 хоногийн дараа орно',
+    text: (firstTopup
+      ? 'Анх удаагаа цэнэглүүлж буй учир Robux ойролцоогоор 5 хоногийн дараа хаягт орно.'
+      : 'Энгийн цэнэглэлт сонгосон учир Robux ойролцоогоор 5 хоногийн дараа хаягт орно.')
+      + ' Энэ хугацаанд Roblox дээр Pending гэж харагдана.'
+  };
+  if (method === 'group') return {
+    title: 'Robux шууд орно',
+    text: 'Таны VIP эрх нээлттэй. Төлбөр баталгаажмагц Robux хаягт автоматаар орно.'
+  };
+  if (method === 'fruit') return {
+    title: 'Оператор хүргэнэ',
+    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. Robux нэмэгдэхгүй, жимсийг тоглоом дотор авна.'
+  };
+  return {
+    title: 'Кодоо админд илгээнэ үү',
+    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ 5–15 минутад Robux илгээнэ.'
+  };
+}
+
+// The popup over the payment window. True when the buyer goes on to pay.
+async function showPayNotice({ title, text }) {
+  const popup = document.createElement('dialog');
+  popup.className = 'rbx-review rbx-notice';
+  popup.setAttribute('aria-labelledby', 'notice-title');
+  popup.setAttribute('aria-describedby', 'notice-text');
+  popup.innerHTML = `
+    <form method="dialog" class="review-content">
+      <h2 id="notice-title"></h2>
+      <p id="notice-text"></p>
+      <button class="review-ok" value="pay">Ойлголоо, төлөх</button>
+      <button value="cancel">Буцах</button>
+    </form>`;
+  popup.querySelector('h2').textContent = title;
+  popup.querySelector('p').textContent = text;
+  document.body.append(popup);
+  const closed = new Promise((resolve) => popup.addEventListener('close', resolve, { once: true }));
+  try {
+    popup.showModal();
+    await closed;
+    return popup.returnValue === 'pay';
+  } finally { popup.remove(); }
+}
+
+// The payment window: who receives it, what it costs, then «Төлбөр төлөх» and
+// the notice above. No "do not show again" flag. Every order, including a
+// retry from history, has its own review. Closing or Escape cancels it.
+export async function confirmTopup({ username, method, robux, amountMnt, productName, switchAccount, firstTopup }) {
   if (!username) throw new Error('Аккаунтаа дахин шалгахын тулд хуудсаа шинэчилнэ үү.');
   const fruit = method === 'fruit';
   if (fruit && !productName) throw new Error('Бүтээгдэхүүнээ дахин шалгана уу.');
@@ -29,9 +78,8 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
           <button type="button" value="switch">Өөр аккаунтаар нэвтрэх</button>
         </div>
         <div class="review-total"><b></b><strong></strong></div>
-        <label><input type="checkbox" required> <span></span></label>
-        <button class="review-ok" value="pay" disabled>Төлбөр рүү үргэлжлүүлэх</button>
-        <button value="cancel" formnovalidate>Буцах</button>
+        <button type="button" class="review-ok">Төлбөр төлөх</button>
+        <button value="cancel">Буцах</button>
       </div>
     </form>`;
   const find = (selector) => dialog.querySelector(selector);
@@ -45,18 +93,20 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
   find('.review-recipient strong').textContent = '@' + username;
   find('.review-total b').textContent = fruit ? productName : formatNumber(robux) + ' Robux';
   find('.review-total strong').textContent = formatMnt(amountMnt);
-  find('label span').textContent = pending ? 'Аккаунт зөв. 5 орчим хоног хүлээхийг ойлголоо.' : 'Хүлээн авах аккаунт болон дүн зөв.';
-  const input = find('input');
+  const payButton = find('.review-ok');
   find('button[value=switch]').onclick = () => dialog.close('switch');
-  input.onchange = () => { find('.review-ok').disabled = !input.checked; };
+  payButton.onclick = async () => {
+    if (await showPayNotice(payNotice(method, firstTopup))) dialog.close('pay');
+    else payButton.focus();
+  };
   document.body.append(dialog);
   const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
   try {
     dialog.showModal();
-    input.focus({preventScroll:true});
+    payButton.focus({preventScroll:true});
     await closed;
     if (dialog.returnValue === 'switch') await (switchAccount ? switchAccount() : signInHere('/#checkout'));
-    return dialog.returnValue === 'pay' && input.checked;
+    return dialog.returnValue === 'pay';
   } finally { dialog.remove(); }
 }
 

@@ -102,4 +102,4 @@ async function run() {
   assert.deepEqual((await sales({limit:1})).totals,{orders:2,fruits:1,robux:910,mnt:126570});
   console.log('All 36 fruit prices, tier boundaries, exact order, replay and operator delivery passed');
 }
-run().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>db.client.close());
+run().catch(error=>{console.error(error);process.exit(1);}).finally(()=>db.client.close());

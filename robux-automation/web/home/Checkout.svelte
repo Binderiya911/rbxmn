@@ -23,6 +23,7 @@
 	const group = $derived(checkout.access?.group);
 	const vip = $derived(checkout.vip ? vipView(checkout.vip) : null);
 	const days = $derived(group?.requiredDays ?? 14);
+	const listed = $derived(Boolean(checkout.selected && checkout.session === 'in' && checkout.phone === 'linked' && checkout.accessState === 'ready'));
 	const canPay = $derived(Boolean(checkout.selected && chosen?.available && (checkout.fruit || checkout.accessState === 'ready')
 		&& checkout.session === 'in' && checkout.phone === 'linked'
 		&& (checkout.method !== 'robux_send' || checkout.access?.send.friend)
@@ -90,6 +91,8 @@
 				<div><b>3</b><span><strong>Төлөөд явцаа хянана</strong><small>QPay эсвэл банкны апп. Баримт илгээх шаардлагагүй.</small></span></div>
 			</div>
 		{/if}
+		<!-- Once the methods are listed, each one carries its own wait. -->
+		{#if !listed}
 		<div class="lp-timing" aria-live="polite">
 			{#if !checkout.selected || !checkout.method}
 				<div class="pending-time"><b>5 хоног</b><span><strong>Pending Robux</strong> · Game Pass зарагдсанаас хойш ойролцоогоор 5 хоногийн дараа ашиглана.</span></div>
@@ -117,23 +120,24 @@
 			</span></div>
 		</div>
 		{/if}
+		{/if}
 		{#if checkout.selected}
 			<section class="lp-block" aria-labelledby="method-label" bind:this={methodsEl} transition:slide={{ duration: 260 }}>
 				<h3 class="lp-label" id="method-label"><span>2</span>Хүлээн авах арга</h3>
 				<MethodList />
 			</section>
 
-			{#if canPay}
+			{#if listed || canPay}
 				<div class="lp-pay">
 					<div class="lp-pay-sum">
 						<span class="lp-pay-robux">{checkout.fruit?.title || formatNumber(robux)+' Robux'}</span>
-						<small>@{checkout.username} · {chosen?.eta}</small>
+						<small>@{checkout.username}{chosen ? ` · ${chosen.eta}` : ''}</small>
 					</div>
 					<strong class="lp-pay-price">{formatMnt(price)}</strong>
 				</div>
 				{#if checkout.gateway}
-					<button type="button" class="lp-cta" disabled={busy || checkout.switching} onclick={pay}>
-						{busy ? 'Түр хүлээнэ үү…' : 'Шалгаад төлөх'}
+					<button type="button" class="lp-cta" disabled={busy || checkout.switching || !canPay} onclick={pay}>
+						{busy ? 'Түр хүлээнэ үү…' : 'Үргэлжлүүлэх'}
 					</button>
 					<small class="lp-channel">{checkout.wire ? 'QPay · QR код · Банкны апп — Wire' : 'QPay · Банкны апп · Карт — Bonum'}</small>
 				{:else}

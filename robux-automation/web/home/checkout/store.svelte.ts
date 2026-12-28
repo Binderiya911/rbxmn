@@ -7,6 +7,7 @@ import { confirmTopup, rememberCheckout, takeCheckout } from '../../../public/js
 import { signInHere } from '../../../public/js/storefront/oauth.js';
 import { statusView, isOpen } from '../../../public/js/storefront/order-status-view.js';
 import { takeIntent, rememberIntent } from '../../../public/js/storefront/topup.js';
+import { vipView } from '../../../public/js/common/vip.js';
 import { quoteRobux, parseAmount, fruitById } from '../../../public/js/common/shop.mjs';
 export const RETURN_PATH = '/#checkout';
 
@@ -30,6 +31,7 @@ export type Vip = {
   status: 'not_member' | 'waiting' | 'ready' | 'ineligible' | 'unknown';
   eligible: boolean;
   isMember: boolean;
+  hasPurchase: boolean;
   requiredDays: number;
   membershipUnlocksAt: string | null;
   unlocksAt: string | null;
@@ -53,7 +55,8 @@ export type Access = {
     purchaseDaysRemaining: number;
   };
   send: { available: boolean; disabled: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
-  pending: { available: boolean; universeIds?: string[]; reason: string };
+  /** needsGame: open, but the buyer shared no game with us at sign-in. */
+  pending: { available: boolean; needsGame: boolean; universeIds?: string[]; reason: string };
 };
 
 export type Order = {
@@ -173,7 +176,7 @@ class Checkout {
       eta: 'Төлбөр баталгаажмагц шууд',
       detail: 'Админд бичих шаардлагагүй. Группээр автоматаар орно.',
       available: Boolean(a?.group.unlocked),
-      reason: this.vip?.status === 'ineligible' ? 'Таны аккаунтад VIP боломжгүй.' : 'VIP эрх нээгдээгүй байна.'
+      reason: this.groupReason()
     };
 
     const send: MethodView = {
@@ -206,6 +209,12 @@ class Checkout {
 
     return [group, pending, send];
   });
+
+  private groupReason() {
+    if (!this.vip) return 'VIP эрх нээгдээгүй байна.';
+    const { title, text } = vipView(this.vip);
+    return `${title} ${text}`;
+  }
 
   /** Prefer VIP, then self-service before the admin-assisted route. */
   private autoPick() {
@@ -377,10 +386,11 @@ class Checkout {
       },
       pending: {
         available: Boolean(m?.gamepass && !m.gamepass.disabled && m.gamepass.universeIds?.length),
+        needsGame: Boolean(m?.gamepass && !m.gamepass.disabled && !m.gamepass.universeIds?.length),
         universeIds: m.gamepass?.universeIds || [],
         reason: m?.gamepass?.disabled
           ? 'Одоогоор боломжгүй байна.'
-          : 'Roblox-д нэвтрэхдээ тоглоомоо сонгоогүй байна. Дахин нэвтэрч тоглоомоо тэмдэглэнэ үү.'
+          : 'Roblox-д нэвтрэхдээ тоглоомоо сонгоогүй байна. Доорх товчоор дахин нэвтэрч тоглоомоо тэмдэглээд зөвшөөрнө үү.'
       }
     };
   }
@@ -416,6 +426,7 @@ class Checkout {
 
   async review(method: MethodId, robux: number, amountMnt: number, productName?:string) {
     return confirmTopup({ username: this.username, method, robux, amountMnt, productName,
+      firstTopup: this.vip ? !this.vip.hasPurchase : undefined,
       switchAccount: () => this.switchAccount() });
   }
 

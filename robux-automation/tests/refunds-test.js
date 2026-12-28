@@ -104,4 +104,4 @@ async function test() {
     await db.client.close();
   }
 }
-test().catch(error=>{console.error(error);process.exitCode=1;});
+test().catch(error=>{console.error(error);process.exit(1);});

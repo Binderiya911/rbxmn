@@ -44,5 +44,5 @@ async function run() {
 run().catch((error) => {
   console.error(error);
   db.close();
-  process.exitCode = 1;
+  process.exit(1);
 });
