@@ -14,7 +14,7 @@
 .lp-steps b {display:grid;place-items:center;border-radius:50%;background:#e8efff;color:#164abe;min-width:24px;height:24px}
 .lp-steps small {display:block;color:#50627f;font-size:13px}
 .lp-timing>div {padding:12px;border-radius:15px;font-size:13px;font-weight:650;align-items:center}
-.lp-timing b {border-radius:9px;font-weight:950;padding:7px 5px;min-width:84px;text-align:center}
+.lp-timing b {border-radius:9px;font-weight:950;padding:7px 9px;min-width:84px;flex:none;text-align:center}
 .pending-time {background:#fff4df;color:#7b3b00}
 .pending-time b {background:#ffd78b;color:#713500}
 .vip-time {background:#eef0ff;color:#333d80}
@@ -304,7 +304,11 @@ details.lp-self{display:block}
   background: radial-gradient(circle, var(--lp-blue) 0 42%, #fff 46%);
 }
 
-.lp-method.is-off { cursor: not-allowed; background: #f6f7fa; opacity: 0.62; }
+.lp-method.is-off { cursor: not-allowed; background: #f1f3f7; border-color: #e1e5ec; }
+
+.lp-method.is-off strong, .lp-method.is-off .lp-method-tag { color: #6b7690; }
+
+.lp-method.is-off .lp-method-tag { background: #e4e8ef; }
 
 .lp-method.is-off::before { content: '🔒'; display: grid; place-items: center; border: 0; background: none; font-size: 0.8rem; }
 
@@ -327,7 +331,7 @@ details.lp-self{display:block}
 
 .lp-method.is-off .lp-method-eta { color: var(--lp-muted); }
 
-.lp-method.is-off .lp-method-detail { color: #b4561b; }
+.lp-card .lp-method.is-off .lp-method-detail { color: #59647c; }
 
 .lp-method-detail { color: var(--lp-muted); font-size: 0.8rem; font-weight: 600; line-height: 1.45; }
 

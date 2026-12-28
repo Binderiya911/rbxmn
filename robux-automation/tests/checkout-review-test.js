@@ -45,9 +45,18 @@ async function test() {
     const held = statusView('completed','gamepass','2026-01-01T18:00:00Z');
     assert.match(held.note,/2026-01-07/);
     assert.doesNotMatch(statusView('completed','group').note,/Pending/);
+    // format.js asks the browser about reduced motion as it loads.
+    globalThis.window = {matchMedia:() => ({matches:false})};
+    const {payNotice} = await import('../public/js/storefront/confirm-topup.js');
+    assert.match(payNotice('gamepass',true).text,/Анх удаагаа.*5 хоногийн дараа/);
+    for (const known of [false,undefined]) {
+      assert.doesNotMatch(payNotice('gamepass',known).text,/Анх удаагаа/);
+      assert.match(payNotice('gamepass',known).text,/5 хоногийн дараа/);
+    }
+    for (const method of ['group','robux_send','fruit']) assert.doesNotMatch(payNotice(method,true).text,/5 хоног/);
     console.log('Coming soon, recipient, checkout confirmation and pending date passed');
   } finally {
     server.close();
   }
 }
-test().catch(error=>{console.error(error);process.exitCode=1;});
+test().catch(error=>{console.error(error);process.exit(1);});

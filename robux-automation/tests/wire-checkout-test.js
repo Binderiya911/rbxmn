@@ -150,4 +150,4 @@ async function run() {
     server.close();
   }
 }
-run().catch(e=>{ console.error(e); process.exitCode=1; }).finally(()=>db.client.close());
+run().catch(e=>{ console.error(e); process.exit(1); }).finally(()=>db.client.close());

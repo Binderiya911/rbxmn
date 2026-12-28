@@ -42,7 +42,7 @@ async function boot() {
   try {
     profile = await loadAdminProfile();
   } catch {
-    window.location.replace('/admin-login.html');
+    window.location.replace('/admin-login');
     return;
   }
 

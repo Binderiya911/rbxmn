@@ -26,10 +26,11 @@ dialog.rbx-review {
 .rbx-review .review-recipient strong { font-size:clamp(18px,5vw,24px); font-weight:900; overflow-wrap:anywhere }
 .rbx-review button { font:inherit; font-size:14px; font-weight:850; color:#194fd4; border:none; background:transparent; cursor:pointer; padding:4px }
 .rbx-review .review-total { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px; font-size:18px; font-weight:900 }
-.rbx-review label { display:flex; align-items:center; gap:12px; cursor:pointer; font-weight:800; font-size:14px; color:#203254 }
-.rbx-review input { width:23px; height:23px; flex:none; accent-color:#245ff0; margin:0; cursor:pointer }
 .rbx-review .review-ok { color:white; background:#245ff0; font-size:16px; border-radius:14px; padding:14px; box-shadow:0 4px #143ba6 }
 .rbx-review .review-ok:disabled { color:#536581; background:#dee6f4; box-shadow:none; cursor:not-allowed }
 .rbx-review button:hover:enabled { text-decoration:underline }
-.rbx-review button:focus-visible, .rbx-review input:focus-visible { outline:3px solid #2f6bff; outline-offset:2px }
+.rbx-review button:focus-visible { outline:3px solid #2f6bff; outline-offset:2px }
 @media(max-height:630px){.rbx-review .review-content{gap:9px;padding:14px}.rbx-review .review-banner{padding-block:12px}.rbx-review .review-banner h2{font-size:34px}}
+dialog.rbx-notice { width:min(380px,calc(100% - 40px)) }
+.rbx-notice .review-content { text-align:center }
+.rbx-notice h2 { margin:0; font-size:22px; font-weight:950; line-height:1.2; color:#14294f }

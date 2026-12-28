@@ -45,7 +45,7 @@ export function initAccount() {
       // Leaves regardless: if the request failed the cookie may still be
       // valid, but the person at the keyboard asked to be gone from this
       // screen, so the screen goes.
-      window.location.replace('/admin-login.html');
+      window.location.replace('/admin-login');
     }
   });
 }

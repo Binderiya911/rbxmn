@@ -96,17 +96,17 @@
 {:else}
 	<div class="lp-methods" role="radiogroup" aria-label="Хүлээн авах арга">
 		{#each checkout.methods as m, index (m.id)}
-			{#if m.available}
 			{@const picked = checkout.method === m.id}
 			<button
 				type="button"
 				role="radio"
 				id={`method-${m.id}`}
 				aria-checked={picked}
-				disabled={checkout.paymentOpening}
+				disabled={checkout.paymentOpening || !m.available}
 				tabindex={picked || (!checkout.method && m.available) ? 0 : -1}
 				class="lp-method"
 				class:is-picked={picked}
+				class:is-off={!m.available}
 				onclick={() => checkout.pick(m.id)}
 				onkeydown={(event) => onKey(event, index)}
 			>
@@ -114,9 +114,14 @@
 					<strong>{m.title}</strong>
 					<span class="lp-method-tag">{m.tag}</span>
 				</span>
-				<span class="lp-method-eta">{m.eta}</span>
-				<span class="lp-method-detail">{m.detail}</span>
+				{#if m.available}<span class="lp-method-eta">{m.eta}</span>{/if}
+				<span class="lp-method-detail">{m.available ? m.detail : m.reason}</span>
 			</button>
+			{#if m.id === 'gamepass' && checkout.access?.pending.needsGame}
+				<button type="button" class="lp-ghost lp-wide" onclick={signIn} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : 'Roblox дээр тоглоомоо сонгох'}</button>
+				{#if signInError}<p class="lp-note is-error" role="alert">{signInError}</p>{/if}
+			{:else if m.id === 'group' && checkout.vip?.status === 'not_member'}
+				<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
 			{/if}
 		{/each}
 	</div>
@@ -135,13 +140,7 @@
 			</select>
 		</label>
 	{/if}
-	{#if checkout.methods.some(m=>!m.available && m.id !== 'group')}
-		<details class="lp-self" open={!checkout.method}>
-			<summary>{checkout.method ? 'Бусад арга яагаад хаалттай вэ?' : 'Боломжтой арга олдсонгүй'}</summary>
-			{#each checkout.methods.filter(m=>!m.available && m.id !== 'group') as m}
-				<p><strong>{m.tag}</strong> · {m.reason}</p>
-			{/each}
-			<button type="button" class="lp-link" onclick={() => checkout.checkAccess()}>Дахин шалгах</button>
-		</details>
+	{#if checkout.methods.some((m) => !m.available)}
+		<button type="button" class="lp-link" onclick={() => checkout.checkAccess()}>Боломжит аргыг дахин шалгах</button>
 	{/if}
 {/if}
