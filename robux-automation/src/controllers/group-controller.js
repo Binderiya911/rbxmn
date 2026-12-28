@@ -1,14 +1,14 @@
 const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
 const { admitUserJoinRequest } = require('../services/group-delivery');
-const { isGamePassRouteEnabled } = require('../services/gamepass-route');
+const { getMethodSwitches, isMethodEnabled } = require('../services/delivery-methods');
 const { messengerUrl, contactUrl } = require('../services/manual-route');
 const robuxSend = require('../services/robux-send');
 
 // Where a buyer goes when the group payout cannot serve them yet. The Game
 // Pass route while it is open; otherwise the manual Messenger route, which
 // has no precondition at all — see services/manual-route.js.
-function fallbackRoute() {
-  return isGamePassRouteEnabled() ? 'gamepass' : 'manual';
+async function fallbackRoute(dbHelpers) {
+  return await isMethodEnabled(dbHelpers, 'gamepass') ? 'gamepass' : 'manual';
 }
 
 // The buyer-facing side of the membership clock. Its whole reason for
@@ -37,12 +37,12 @@ class GroupController {
   // whether the buyer still has a choice to make. One authorized experience
   // means no choice at all — the server picks it — so the client should not
   // render a selector for it.
-  describeGamepassAvailability(req) {
-    // Closed at the platform's end, not ours — see services/gamepass-route.js.
+  describeGamepassAvailability(req, enabled) {
+    // Switched off by an admin, or never opened — see delivery-methods.js.
     // Reported as an explicit state rather than an empty universe list, because
     // "you granted us no experience" and "this route no longer exists" need
     // different things from the buyer.
-    if (!isGamePassRouteEnabled()) {
+    if (!enabled) {
       return {
         available: false,
         needsUniverseChoice: false,
@@ -116,7 +116,8 @@ class GroupController {
   // Robux Send's friend check is not done here (it costs a Roblox call per
   // page load); the client asks /robux-send/status when the buyer picks it.
   async describeMethods(req, user) {
-    const gamepass = this.describeGamepassAvailability(req);
+    const enabled = await getMethodSwitches(this.dbHelpers);
+    const gamepass = this.describeGamepassAvailability(req, enabled.gamepass);
 
     const [purchase, groupId, usage, bot] = await Promise.all([
       checkPurchaseUnlock(this.dbHelpers, user.id),
@@ -163,7 +164,8 @@ class GroupController {
         gamepass: { ...gamepass, available: gamepass.available && !gamepass.disabled },
         group,
         robuxSend: {
-          available: Boolean(bot?.cookie) && usage.available >= 10,
+          available: enabled.robuxSend && Boolean(bot?.cookie) && usage.available >= 10,
+          disabled: !enabled.robuxSend,
           maxPerOrder: usage.limits.maxPerOrder,
           buyerRemaining: usage.buyerRemaining,
           orderLimit: usage.available,
@@ -191,7 +193,7 @@ class GroupController {
         ? 'group'
         : methods.robuxSend.available
           ? 'robux_send'
-          : fallbackRoute();
+          : await fallbackRoute(this.dbHelpers);
 
       res.json({
         success: true,
@@ -207,7 +209,7 @@ class GroupController {
       console.error('Get fulfillment route error:', error);
       res.json({
         success: true,
-        route: fallbackRoute(),
+        route: await fallbackRoute(this.dbHelpers),
         methods: null,
         supportUrl: messengerUrl(),
         messengerUrl: messengerUrl(),

@@ -40,7 +40,7 @@ export type Access = {
     hasPurchase: boolean;
     purchaseDaysRemaining: number;
   };
-  send: { available: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
+  send: { available: boolean; disabled: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
   pending: { available: boolean; universeIds?: string[]; reason: string };
 };
 
@@ -171,6 +171,8 @@ class Checkout {
       available: Boolean(a?.send.available) && robux > 0 && robux <= sendCap,
       reason: !a
         ? ''
+        : a.send.disabled
+          ? 'Одоогоор боломжгүй байна.'
         : !a.send.available
           ? 'Одоогоор дүүрсэн байна. Дараа дахин оролдоно уу.'
           : robux > sendCap
@@ -334,6 +336,7 @@ class Checkout {
       },
       send: {
         available: Boolean(send?.available),
+        disabled: Boolean(send?.disabled),
         dailyLeft: Number(send?.orderLimit) || 0,
         monthlyLeft: Number(send?.buyerRemaining) || 0,
         dailyMax: 500,

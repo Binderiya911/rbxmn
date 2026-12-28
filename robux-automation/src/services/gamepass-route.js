@@ -22,8 +22,8 @@
 // So the route is closed at the door rather than deleted. Nothing downstream is
 // removed: an existing order can still be fulfilled, the seller's inventory can
 // still be checked, and the bot can still buy a pass the moment Roblox allows
-// it again. Set GAMEPASS_ROUTE_ENABLED=1 to reopen it — that is the only change
-// needed if cross-game sales come back.
+// it again. An admin opens and closes it from the dashboard (delivery-methods.js);
+// GAMEPASS_ROUTE_ENABLED=1 is only the default until they have.
 //
 // What closing it buys: buyers stop paying MNT for a delivery that cannot
 // happen. Two orders reached "paid, approved, undeliverable" before this
@@ -31,7 +31,7 @@
 // Read per call rather than captured at import: a module-level constant makes
 // the answer depend on which file was required first, which is a trap for
 // tests and for anything that sets configuration during boot.
-function isGamePassRouteEnabled() {
+function gamePassRouteDefault() {
   return process.env.GAMEPASS_ROUTE_ENABLED === '1';
 }
 
@@ -42,6 +42,6 @@ const GAMEPASS_DISABLED_MESSAGE =
   + 'Хэдэн өдрийн дараа автоматаар боломжтой болно — тохиргоо өөрөө бэлдэнэ.';
 
 module.exports = {
-  isGamePassRouteEnabled,
+  gamePassRouteDefault,
   GAMEPASS_DISABLED_MESSAGE
 };

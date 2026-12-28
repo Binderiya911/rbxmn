@@ -1,5 +1,6 @@
 const { ensurePhoneLinked } = require('./phone-controller');
-const { isGamePassRouteEnabled, GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
+const { GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
+const { isMethodEnabled, ROBUX_SEND_DISABLED_MESSAGE } = require('../services/delivery-methods');
 const { messengerUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
 const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
 const { freshAccessToken } = require('../services/roblox-token');
@@ -263,7 +264,7 @@ class GamePassController {
   // so the checklist can tick itself off as they finish each step on Roblox.
   // Only universes from this session's own grant are ever looked up.
   async getExperienceReadiness(req, res) {
-    if (!isGamePassRouteEnabled()) {
+    if (!await isMethodEnabled(this.dbHelpers, 'gamepass')) {
       return res.status(403).json({ success: false, error: GAMEPASS_DISABLED_MESSAGE, reason: 'gamepass_route_disabled' });
     }
 
@@ -295,7 +296,7 @@ class GamePassController {
   // status. Any failure leaves the manual step in place, so nothing is lost
   // when Roblox refuses.
   async makeExperiencePublic(req, res) {
-    if (!isGamePassRouteEnabled()) {
+    if (!await isMethodEnabled(this.dbHelpers, 'gamepass')) {
       return res.status(403).json({ success: false, error: GAMEPASS_DISABLED_MESSAGE, reason: 'gamepass_route_disabled' });
     }
 
@@ -368,7 +369,7 @@ class GamePassController {
     // Refused here as well as hidden in the storefront: the client decides what
     // to render, the server decides what may exist. Taking money for a delivery
     // Roblox no longer permits is the failure this prevents.
-    if (!isGamePassRouteEnabled()) {
+    if (!await isMethodEnabled(this.dbHelpers, 'gamepass')) {
       return res.status(403).json({
         success: false,
         error: GAMEPASS_DISABLED_MESSAGE,
@@ -742,6 +743,13 @@ class GamePassController {
   // outcome this flow can produce.
   async createRobuxSendOrder(req, res) {
     const { packageId } = req.body;
+    if (!await isMethodEnabled(this.dbHelpers, 'robuxSend')) {
+      return res.status(403).json({
+        success: false,
+        error: ROBUX_SEND_DISABLED_MESSAGE,
+        reason: 'robux_send_disabled'
+      });
+    }
     if (!await validTopup(req.body)) {
       return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
@@ -846,7 +854,8 @@ class GamePassController {
   // friend request to the bot).
   async getRobuxSendStatus(req, res) {
     try {
-      const [usage, bot, user] = await Promise.all([
+      const [enabled, usage, bot, user] = await Promise.all([
+        isMethodEnabled(this.dbHelpers, 'robuxSend'),
         robuxSend.getUsage(this.dbHelpers, req.session.userId),
         new Promise((resolve, reject) => {
           this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
@@ -857,7 +866,7 @@ class GamePassController {
       ]);
 
       let isFriend = null;
-      if (bot?.cookie && req.query.checkFriend === '1') {
+      if (enabled && bot?.cookie && req.query.checkFriend === '1') {
         try {
           isFriend = (await robuxSend.ensureFriendship(bot, user?.roblox_id)) === 'friends';
         } catch (error) {
@@ -867,7 +876,8 @@ class GamePassController {
 
       res.json({
         success: true,
-        available: Boolean(bot?.cookie) && usage.available >= 10,
+        available: enabled && Boolean(bot?.cookie) && usage.available >= 10,
+        disabled: !enabled,
         maxPerOrder: usage.limits.maxPerOrder,
         buyerRemaining: usage.buyerRemaining,
         orderLimit: usage.available,
