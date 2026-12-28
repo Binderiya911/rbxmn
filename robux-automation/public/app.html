@@ -134,7 +134,7 @@
       <div class="tab-panel" role="tabpanel" id="panel-buy" aria-labelledby="tab-buy" tabindex="0" hidden>
         <div class="panel" id="phone-link-panel" hidden>
           <h2 class="h3">Утасны дугаараа холбоно уу</h2>
-          <p class="hint">Нэг аккаунтад нэг дугаар, дараа нь өөрчлөгдөхгүй.</p>
+          <p class="hint">Нэг аккаунтад нэг дугаар, дараа нь өөрчлөгдөхгүй. Гэр бүлээрээ нэг дугаарыг хэд хэдэн аккаунтад ашиглаж болно.</p>
           <div class="calc-row field-spaced">
             <input id="phone-number-input" type="tel" inputmode="numeric" maxlength="8" placeholder="99112233" aria-label="Утасны дугаар">
             <button class="btn btn-primary" id="link-phone-btn" type="button">Холбох</button>
@@ -199,13 +199,23 @@
                 </div>
                 <p class="notice error" id="gamepass-blocked" role="status" hidden></p>
 
+                <div class="gamepass-setup" id="gamepass-need-game" hidden>
+                  <h3 class="h3">Тоглоомоо сонгоно уу</h3>
+                  <p class="muted">Энгийн цэнэглэлтийн Robux таны өөрийн Roblox тоглоомоор дамжиж орно. Доорх товчоор Roblox руу ороод тоглоомынхоо хажууд <strong>Select</strong>, дараа нь хамгийн доор <strong>Continue</strong> дарна.</p>
+                  <img class="setup-shot" src="/img/guide/select-game.webp" width="787" height="495" loading="lazy" alt="Roblox-ийн хуудсан дээр тоглоомын хажуудах Select товч">
+                  <div class="setup-actions">
+                    <button class="btn btn-primary btn-sm" type="button" id="gamepass-choose-game">Roblox дээр тоглоомоо сонгох</button>
+                    <a class="btn btn-ghost btn-sm" href="/game-guide#create" target="_blank" rel="noopener">Тоглоом байхгүй юу? Заавар</a>
+                  </div>
+                </div>
+
                 <!-- The one setting only the owner can change on Roblox. The
                      server re-checks it before any pass is created; this
                      list only shows the buyer where they stand. -->
                 <div class="gamepass-setup" id="gamepass-setup" hidden>
                   <h3 class="h3">Тоглоомоо бэлдэх</h3>
                   <p class="muted">Robux хүлээн авахын тулд таны тоглоом <strong>Public</strong> бөгөөд насны үнэлгээ <strong id="gamepass-setup-age">16+</strong> байх ёстой.</p>
-                  <p class="muted">Creator Dashboard дээр тоглоомоо сонгоод <em>Manage Audience</em> / <em>Public</em> сонгоно. Энд буцаж ирэхэд автоматаар шалгана.</p>
+                  <p class="muted">Creator Dashboard дээр <em>Manage audience</em> хуудсаар Public болгоно. Энд буцаж ирэхэд автоматаар шалгана. <a href="/game-guide#publish" target="_blank" rel="noopener">Зурагтай заавар</a></p>
                   <ol class="setup-steps">
                     <li id="setup-step-public" data-done="false">
                       <span class="setup-mark" aria-hidden="true"></span>
@@ -560,7 +570,7 @@
   <dialog class="detail-dialog" id="group-join-dialog" aria-labelledby="group-join-title">
     <div class="detail-body">
       <h2 class="h3" id="group-join-title">Манай группд нэгдэнэ үү</h2>
-      <p class="hint field-spaced">Төлбөр төлөхийн өмнө манай Roblox группд нэгдэх шаардлагатай. «Группд нэгдэх» дараад Roblox дээр <strong>Join</strong> дарна уу, дараа нь энд буцаж ирээд «Нэгдсэн, үргэлжлүүлэх» дарна.</p>
+      <p class="hint field-spaced">Төлбөр төлөхийн өмнө манай Roblox группд нэгдэх шаардлагатай. «Группд нэгдэх» дараад Roblox дээр <strong>Join</strong> дарна уу. Нэгдмэгц энэ хуудас өөрөө үргэлжлүүлнэ, дараа нь Roblox-ийн цонхоо хаахад болно.</p>
       <p class="notice" id="group-join-result" role="status" aria-live="polite" hidden></p>
       <div class="detail-actions">
         <a class="btn btn-primary" id="join-dialog-link" href="#" target="_blank" rel="noopener noreferrer">Группд нэгдэх</a>

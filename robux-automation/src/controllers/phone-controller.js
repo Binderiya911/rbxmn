@@ -1,10 +1,8 @@
 const { isUniqueViolation } = require('../models/db-errors');
 // Every order and gift-card action requires the buyer's Roblox account to
-// have a phone number locked to it first — one phone number can only ever
-// be linked to one Roblox account (enforced at the DB layer, see
-// src/models/db.js). This is what stops someone from spreading a single
-// leveled-up discount across several Roblox accounts: the level is computed
-// per Roblox account, and each person can only ever hold one.
+// have a phone number first. An account holds one number, but several accounts
+// may share it: children buy on a parent's phone, or for each other. Discount
+// levels are per Roblox account, so sharing a number shares no discount.
 async function ensurePhoneLinked(dbHelpers, userId) {
   const link = await new Promise((resolve, reject) => {
     dbHelpers.getPhoneLinkByUserId(userId, (error, row) => (error ? reject(error) : resolve(row)));
@@ -67,7 +65,7 @@ class PhoneController {
       if (isUniqueViolation(error)) {
         return res.status(409).json({
           success: false,
-          error: 'Энэ утасны дугаар өөр Roblox аккаунтад аль хэдийн холбогдсон байна.'
+          error: 'Таны Roblox аккаунтад утасны дугаар аль хэдийн холбогдсон байна. Хуудсаа шинэчилнэ үү.'
         });
       }
       console.error('Link phone error:', error);

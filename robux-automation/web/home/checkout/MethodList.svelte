@@ -75,7 +75,7 @@
 	</div>
 {:else if checkout.session === 'in' && checkout.phone === 'missing'}
 	<form class="lp-gate" onsubmit={linkPhone}>
-		<p>Утасны дугаараа нэг удаа холбоно уу.</p>
+		<p>Утасны дугаараа нэг удаа холбоно уу. Гэр бүлээрээ нэг дугаар ашиглаж болно.</p>
 		<div class="lp-inline">
 			<input class="lp-input" type="tel" inputmode="numeric" maxlength="8" placeholder="99112233" aria-label="Утасны дугаар" bind:value={phone} required />
 			<button type="submit" class="lp-cta is-compact" disabled={busy}>Холбох</button>
@@ -117,10 +117,7 @@
 				{#if m.available}<span class="lp-method-eta">{m.eta}</span>{/if}
 				<span class="lp-method-detail">{m.available ? m.detail : m.reason}</span>
 			</button>
-			{#if m.id === 'gamepass' && checkout.access?.pending.needsGame}
-				<button type="button" class="lp-ghost lp-wide" onclick={signIn} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : 'Roblox дээр тоглоомоо сонгох'}</button>
-				{#if signInError}<p class="lp-note is-error" role="alert">{signInError}</p>{/if}
-			{:else if m.id === 'group' && checkout.vip?.status === 'not_member'}
+			{#if m.id === 'group' && checkout.vip?.status === 'not_member'}
 				<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
 			{/if}
 		{/each}
@@ -131,6 +128,12 @@
 			{#if checkout.access?.send.profileUrl}<a href={checkout.access.send.profileUrl} target="_blank" rel="noopener noreferrer">Найзаар нэмэх</a>{/if}
 			<button class="lp-cta" disabled={checkingFriend} onclick={checkFriend}>{checkingFriend ? 'Шалгаж байна…' : 'Найз болсон эсэхийг шалгах'}</button>
 			{#if friendError}<p class="lp-note is-error" role="alert">{friendError}</p>{/if}
+		</div>
+	{:else if checkout.needsGame}
+		<div class="lp-gate">
+			<p>Энэ арга таны өөрийн Roblox тоглоомоор дамждаг. Тоглоомоо сонгосны дараа төлбөр рүү шилжинэ.</p>
+			<button type="button" class="lp-cta" onclick={() => (checkout.gamePrompt = { kind: 'select' })}>Тоглоомоо сонгох</button>
+			<a href="/game-guide#create" target="_blank" rel="noopener">Тоглоом байхгүй юу? Зурагтай заавар</a>
 		</div>
 	{:else if checkout.method === 'gamepass' && (checkout.access?.pending.universeIds?.length || 0) > 1}
 		<label>Game Pass үүсгэх тоглоом

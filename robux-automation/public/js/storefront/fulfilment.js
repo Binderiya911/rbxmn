@@ -18,6 +18,7 @@ import { vipView, vipMaxText } from '../common/vip.js';
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatNumber } from '../common/format.js';
+import { signInHere } from './oauth.js';
 import { state } from './state.js';
 
 const METHOD_FIELDS = {
@@ -95,8 +96,7 @@ export function orderBlockedReason() {
     // or — far more common — they own one and did not tick it in the consent
     // screen's experience picker. Nothing here can tell the cases apart,
     // because the empty grant is all Roblox tells us.
-    return 'Roblox-д нэвтрэхдээ тоглоомоо сонгоогүй байна. Дахин нэвтэрч, '
-      + 'зөвшөөрөх хуудсан дээр тоглоомоо тэмдэглэнэ үү.';
+    return 'Эхлээд дээрх «Roblox дээр тоглоомоо сонгох» товчоор тоглоомоо сонгоно уу.';
   }
   if (state.authorizedUniverseIds.length > 1 && !$('gamepass-universe').value) {
     return 'Аль тоглоом дээрээ хүлээн авахаа сонгоно уу.';
@@ -161,8 +161,8 @@ function renderSetup() {
     'setup-step-age',
     Boolean(readiness.ageOk),
     readiness.rated
-      ? `Одоогийн үнэлгээ ${readiness.minimumAge}+. Creator Dashboard / Maturity & Compliance асуулгыг шинэчилнэ үү.`
-      : 'Насны үнэлгээ хийгдээгүй. Creator Dashboard / Maturity & Compliance асуулгыг бөглөнө үү.'
+      ? `Энэ тоглоом ${age} ангилалтай биш байна. Заавраар шинэ тоглоом үүсгээд түүнийгээ сонгоно уу.`
+      : 'Тоглоомоо Public болгосны дараа насны ангилал гарна.'
   );
 }
 
@@ -205,9 +205,11 @@ export function updateCreateButtonState() {
 
   const notice = $('gamepass-blocked');
   const universeBlocked = state.method === 'gamepass'
-    && (state.gamepassDisabled || !state.authorizedUniverseIds.length);
+    && state.gamepassDisabled;
   notice.hidden = !universeBlocked;
   if (universeBlocked) notice.textContent = blocked;
+  $('gamepass-need-game').hidden = state.method !== 'gamepass' || state.gamepassDisabled
+    || state.authorizedUniverseIds.length > 0;
 }
 
 // Populates the experience picker. One authorized experience is not a choice,
@@ -401,6 +403,18 @@ export function initFulfilment() {
   $('gamepass-universe').addEventListener('change', () => {
     renderSetup();
     updateCreateButtonState();
+  });
+
+  // The game is chosen on Roblox's own consent page, so this signs in again.
+  $('gamepass-choose-game').addEventListener('click', async () => {
+    const button = $('gamepass-choose-game');
+    setLoading(button, true, 'Roblox руу шилжиж байна…');
+    try {
+      await signInHere('/app#buy');
+    } catch (error) {
+      setLoading(button, false);
+      showResult($('create-result'), error.message, true);
+    }
   });
 
   // EXPERIMENT: let the server try the Private / Public switch via
