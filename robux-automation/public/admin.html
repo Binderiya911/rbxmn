@@ -284,6 +284,24 @@
       <section class="panel admin-card">
         <div class="panel-head">
           <div>
+            <h2 class="h3">Цэнэглэлтийн аргууд</h2>
+            <p>Унтраасан аргаар шинэ захиалга авахгүй. Өмнө үүсгэсэн захиалгыг төлж, хүргэж болно.</p>
+          </div>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="method-robuxSend" data-delivery-method="robuxSend" disabled> Robux Send · Админаар цэнэглүүлэх
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="method-gamepass" data-delivery-method="gamepass" disabled> Game Pass · Энгийн цэнэглэлт (Pending Robux)
+          </label>
+        </div>
+        <p class="hint" id="delivery-methods-hint" hidden>Bot аккаунт холбогдоогүй байна. Холбох хүртэл Robux Send хэрэглэгчид нээгдэхгүй.</p>
+        <p id="delivery-methods-result" class="notice" role="status" aria-live="polite" hidden></p>
+      </section>
+      <section class="panel admin-card">
+        <div class="panel-head">
+          <div>
             <h2 class="h3">Үнийн тооцоолуур</h2>
             <p>Үндсэн дэлгүүрийн үнэ. Хэрэглэгч 100 болон түүнээс дээш дурын бүхэл тоо оруулж болно. Багцын тохиргоо энэ үнэд нөлөөлөхгүй.</p>
           </div>

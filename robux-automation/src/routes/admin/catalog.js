@@ -2,10 +2,52 @@
 // money is sent.
 
 const robuxSend = require('../../services/robux-send');
+const { getMethodSwitches, setMethodEnabled, isMethodName } = require('../../services/delivery-methods');
 const { ACTIONS, recordAdminAction } = require('../../services/audit');
 
 module.exports = function registerAdminCatalogRoutes(app, { adminController }, { requireAdminAuth, dbHelpers }) {
   app.put('/admin/pricing', requireAdminAuth, adminController.updatePricing.bind(adminController));
+
+  // On/off switches for Game Pass and Robux Send — see delivery-methods.js.
+  // `botReady` is there because switching a method on does not help a buyer
+  // while there is no seller bot to deliver it.
+  app.get('/admin/delivery-methods', requireAdminAuth, async (req, res) => {
+    try {
+      const [methods, bot] = await Promise.all([
+        getMethodSwitches(dbHelpers),
+        new Promise((resolve, reject) => {
+          dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+        })
+      ]);
+      res.json({ success: true, methods, botReady: Boolean(bot?.cookie) });
+    } catch (error) {
+      console.error('Get delivery methods error:', error);
+      res.status(500).json({ success: false, error: 'Цэнэглэлтийн аргын төлөвийг авч чадсангүй.' });
+    }
+  });
+
+  app.put('/admin/delivery-methods/:method', requireAdminAuth, async (req, res) => {
+    const { method } = req.params;
+    const enabled = req.body?.enabled;
+    if (!isMethodName(method)) {
+      return res.status(404).json({ success: false, error: 'Цэнэглэлтийн арга олдсонгүй.' });
+    }
+    if (typeof enabled !== 'boolean') {
+      return res.status(400).json({ success: false, error: 'Төлөв буруу байна.' });
+    }
+    try {
+      await setMethodEnabled(dbHelpers, method, enabled);
+      await recordAdminAction(dbHelpers, req, ACTIONS.SETTING_UPDATED, {
+        entityType: 'setting',
+        entityId: null,
+        details: { setting: 'delivery_method', method, enabled }
+      });
+      res.json({ success: true, method, enabled });
+    } catch (error) {
+      console.error('Update delivery method error:', error);
+      res.status(500).json({ success: false, error: 'Төлөвийг хадгалж чадсангүй.' });
+    }
+  });
 
   // Robux Send caps — see services/robux-send.js. Returned with current usage
   // so the admin can see how much of the bot's budget is left.

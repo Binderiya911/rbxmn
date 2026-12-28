@@ -287,8 +287,8 @@ function renderGroupFields(group) {
 
 function renderRobuxSendFields(send) {
   const card = document.querySelector('#method-picker [data-method="robux_send"]');
-  card.hidden = !send;
-  if (!send) return;
+  card.hidden = !send || Boolean(send.disabled);
+  if (card.hidden) return;
   card.classList.toggle('is-locked', !send.available);
   if (send.botProfileUrl) $('robux-send-bot-link').href = send.botProfileUrl;
   $('robux-send-limit-text').textContent = send.available
@@ -336,7 +336,7 @@ function defaultMethod(methods) {
   if (methods.group?.visible && methods.group.eligible) return 'group';
   if (methods.robuxSend?.available) return 'robux_send';
   if (methods.gamepass?.available || methods.gamepass?.universeIds?.length) return 'gamepass';
-  return methods.robuxSend ? 'robux_send' : 'gamepass';
+  return methods.robuxSend && !methods.robuxSend.disabled ? 'robux_send' : 'gamepass';
 }
 
 export async function loadFulfillmentRoute() {

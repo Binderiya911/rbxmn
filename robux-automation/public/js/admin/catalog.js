@@ -244,6 +244,45 @@ function initPackages() {
 }
 
 // ---------------------------------------------------------------------------
+// Delivery method switches
+// ---------------------------------------------------------------------------
+
+const METHOD_NAMES = { robuxSend: 'Robux Send', gamepass: 'Game Pass' };
+const methodSwitches = () => document.querySelectorAll('[data-delivery-method]');
+
+// The boxes stay disabled until the real state is known, so an unticked box
+// never reads as "off" just because loading failed.
+export async function loadDeliveryMethods() {
+  try {
+    const data = await request('/admin/delivery-methods', undefined, 'Цэнэглэлтийн аргын төлөвийг авч чадсангүй.');
+    methodSwitches().forEach((input) => {
+      input.checked = data.methods[input.dataset.deliveryMethod];
+      input.disabled = false;
+    });
+    $('delivery-methods-hint').hidden = data.botReady;
+  } catch (error) {
+    showResult($('delivery-methods-result'), error.message, true);
+  }
+}
+
+function initDeliveryMethods() {
+  methodSwitches().forEach((input) => input.addEventListener('change', async () => {
+    const method = input.dataset.deliveryMethod;
+    const enabled = input.checked;
+    input.disabled = true;
+    try {
+      await request(`/admin/delivery-methods/${method}`, jsonBody('PUT', { enabled }), 'Төлөвийг хадгалж чадсангүй.');
+      showResult($('delivery-methods-result'), `${METHOD_NAMES[method]} ${enabled ? 'идэвхжлээ' : 'идэвхгүй боллоо'}.`);
+    } catch (error) {
+      input.checked = !enabled;
+      showResult($('delivery-methods-result'), error.message, true);
+    } finally {
+      input.disabled = false;
+    }
+  }));
+}
+
+// ---------------------------------------------------------------------------
 // Robux Send limits
 // ---------------------------------------------------------------------------
 
@@ -304,5 +343,6 @@ export function initCatalog() {
   initLevels();
   initEvents();
   initPackages();
+  initDeliveryMethods();
   initRobuxSendLimits();
 }

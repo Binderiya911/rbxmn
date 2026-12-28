@@ -56,7 +56,7 @@ node src/utils/setup-admin.js admin "хамгийн-багадаа-12-тэмдэ
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token. Төлбөрийн баримт хадгална. **Vercel дээр заавал** — хоосон бол `uploads/receipts` рүү бичнэ |
 | `CRON_SECRET` | `/api/cron/group-orders`-ийн нууц үг. **Vercel дээр заавал** — байхгүй бол хүргэлтийн sweep хэзээ ч ажиллахгүй |
 | `SCHEMA_ON_BOOT` | `1` бол асах үед schema-г үүсгэнэ. Postgres дээр анхдагчаар унтраалттай (доорх тайлбарыг үзнэ үү) |
-| `GAMEPASS_ROUTE_ENABLED` | `1` бол Game Pass (pending) зам нээгдэнэ |
+| `GAMEPASS_ROUTE_ENABLED` | Анхны төлөв: `1` бол Game Pass (pending) зам нээлттэй. Админ самбарын «Цэнэглэлтийн аргууд»-аас өөрчилсний дараа тэр тохиргоо үйлчилнэ |
 | `GAMEPASS_MIN_AGE_RATING` | Хэрэглэгчийн тоглоомын шаардлагатай доод насны ангилал (default `16`). Тоглоом Public + энэ ангилалтай биш бол Game Pass үүсгэхгүй |
 | `PGLITE_PATH` | PGlite-ийн өгөгдлийг файлд хадгална. Тавихгүй бол in-memory (тест бүр цэвэр сангаас эхэлнэ) |
 

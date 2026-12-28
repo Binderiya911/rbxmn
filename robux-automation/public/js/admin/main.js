@@ -15,7 +15,7 @@ import { initOrders, loadOrders, loadAutomationStatus } from './orders.js';
 import { initSales, loadSalesStats, loadSalesList } from './stats.js';
 import { initStalled, loadStalledOrders } from './stalled.js';
 import { initGroup, loadGroupSettings, loadBotStatus, loadMemberships } from './group.js';
-import { initCatalog, loadLevels, loadEvents, loadPackages, loadRobuxSendLimits } from './catalog.js';
+import { initCatalog, loadLevels, loadEvents, loadPackages, loadRobuxSendLimits, loadDeliveryMethods } from './catalog.js';
 import { initSupport, loadPhoneLinks, loadGiftCards } from './support.js';
 import { initReferrals, loadReferralSettings, loadReferralCodes } from './referrals.js';
 import { initAudit, loadAuditLog } from './audit.js';
@@ -51,7 +51,7 @@ async function boot() {
     loadBankAccount(),
     loadOrders(), loadSalesStats().then(loadSalesList), loadAutomationStatus(), loadStalledOrders(),
     loadGroupSettings(), loadBotStatus(), loadMemberships(),
-    loadLevels(), loadEvents(), loadPackages(), loadRobuxSendLimits(),
+    loadLevels(), loadEvents(), loadPackages(), loadRobuxSendLimits(), loadDeliveryMethods(),
     loadPhoneLinks(), loadGiftCards(),
     loadReferralSettings(), loadReferralCodes(),
     loadAuditLog()
