@@ -180,7 +180,12 @@ class GroupController {
         return res.status(404).json({ success: false, error: 'Хэрэглэгч олдсонгүй.' });
       }
 
-      const { methods } = await this.describeMethods(req, context);
+      // The homepage and /app make this call for every signed-in buyer, so it is
+      // also where the bot takes up a friend request they have sent it.
+      const [{ methods }] = await Promise.all([
+        this.describeMethods(req, context),
+        robuxSend.acceptWaitingFriend(context.db, context.user.roblox_id)
+      ]);
       const route = methods.group.visible && methods.group.eligible
         ? 'group'
         : methods.robuxSend.available

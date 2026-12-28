@@ -203,7 +203,7 @@ module.exports = (db) => ({
   switchOrderToGroup: (orderId, callback) => {
     db.run(
       `UPDATE game_passes SET delivery_method = 'group'
-       WHERE id = ? AND status IN (?, ?) AND delivery_method IN ('robux_send', 'gamepass')`,
+       WHERE id = ? AND status IN (?, ?) AND delivery_method IN ('robux_send', 'gamepass', 'manual')`,
       [orderId, ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED],
       function onSwitched(err) { callback(err, { changes: this?.changes ?? 0 }); }
     );

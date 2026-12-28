@@ -4,6 +4,7 @@
 import './home/theme.css';
 import './home/page.css';
 import { mount } from 'svelte';
+import LoginGuide from './shared/LoginGuide.svelte';
 import { initShell } from '../public/js/storefront/shell.js';
 import { RETURN_PATH } from './home/checkout/store.svelte';
 import DotGrid from './lib/svelte-bits/DotGrid.svelte';
@@ -42,3 +43,4 @@ island('art', (target) => mount(Art, { target }));
 island('ribbon', (target) => mount(Ribbon, { target }));
 island('checkout', (target) => mount(Checkout, { target }));
 island('sticky', (target) => mount(StickyBar, { target }));
+mount(LoginGuide, { target: document.body });

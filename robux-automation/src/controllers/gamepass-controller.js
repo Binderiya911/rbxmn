@@ -1,7 +1,7 @@
 const { ensurePhoneLinked } = require('./phone-controller');
 const { GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
 const { isMethodEnabled, ROBUX_SEND_DISABLED_MESSAGE } = require('../services/delivery-methods');
-const { messengerUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
+const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
 const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
 const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
@@ -10,6 +10,7 @@ const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
+const { botSeesPass } = require('../services/gamepass-delivery');
 const robuxSend = require('../services/robux-send');
 
 // Roblox takes 30% of a Game Pass sale, so the seller keeps 0.70 of the list
@@ -44,6 +45,13 @@ const SELLER_PAYOUT_RATE = 0.70;
 // you which order it belongs to. Match it by id through the admin queue.
 const GAME_PASS_IDENTITY = { name: 'rbxmn', description: 'rbxmn' };
 
+// How long a pass made for a payment window stays good for the order that
+// follows it, so closing the window and trying again does not litter the
+// buyer's game with passes.
+const PREPARED_PASS_MS = 30 * 60 * 1000;
+
+const PASS_FAILED_MESSAGE = 'Roblox дээр Game Pass үүсгэж чадсангүй. Experience-ийн зөвшөөрөл болон үнийг шалгана уу.';
+
 async function validTopup({packageId, robuxAmount, fruitId}) {
   if (fruitId !== undefined) return false;
   if (robuxAmount === undefined) return Number.isSafeInteger(Number(packageId)) && Number(packageId) > 0;
@@ -55,6 +63,8 @@ class GamePassController {
   constructor(dbHelpers, RobloxAuth) {
     this.dbHelpers = dbHelpers;
     this.RobloxAuth = RobloxAuth;
+    // How patiently to ask whether the bot sees a new pass; tests do not wait.
+    this.passCheck = undefined;
   }
 
   getSettingValue(key) {
@@ -177,7 +187,6 @@ class GamePassController {
       paymentReference: order.payment_reference,
       deliveryMethod: order.delivery_method,
       productName: order.delivery_method === 'fruit' ? order.name : undefined,
-      messengerUrl: order.delivery_method === 'manual' ? messengerUrl() : null,
       banks: await this.getBankDetails(),
       status: order.status
     });
@@ -363,7 +372,32 @@ class GamePassController {
     res.json({ success: true, readiness: GamePassController.publicReadiness(universeId, after) });
   }
 
-  async createGamePass(req, res) {
+  // The pass for this order, made on the buyer's game and seen by the bot. One
+  // made a moment ago at the same price on the same game is used again.
+  async preparePass(req, { universeId, price, accessToken }) {
+    let pass = req.session.preparedPass;
+    if (!pass || pass.universeId !== universeId || pass.price !== price || Date.now() - pass.at > PREPARED_PASS_MS) {
+      const created = await this.RobloxAuth.createGamePass({
+        accessToken, universeId, ...GAME_PASS_IDENTITY, price
+      });
+      pass = { gamePassId: String(created.gamePassId), universeId, price, at: Date.now(), seen: false };
+      req.session.preparedPass = pass;
+    }
+    if (!pass.seen) {
+      pass.seen = (await botSeesPass(this.dbHelpers, this.RobloxAuth, pass, this.passCheck)).seen;
+    }
+    return pass;
+  }
+
+  // Everything that has to be true before a buyer is asked to pay: a game of
+  // theirs that is ready, a pass on it, and the bot able to see that pass.
+  // Answers the request itself and returns null when something is missing;
+  // `reason` tells the page what to show next.
+  async readyPass(req, res) {
+    const refuse = (status, body) => {
+      res.status(status).json(body);
+      return null;
+    };
     const { packageId, universeId } = req.body;
     const authorizedUniverseIds = (req.session.authorizedUniverseIds || []).map(String);
 
@@ -371,7 +405,7 @@ class GamePassController {
     // to render, the server decides what may exist. Taking money for a delivery
     // Roblox no longer permits is the failure this prevents.
     if (!await isMethodEnabled(this.dbHelpers, 'gamepass')) {
-      return res.status(403).json({
+      return refuse(403, {
         success: false,
         error: GAMEPASS_DISABLED_MESSAGE,
         reason: 'gamepass_route_disabled'
@@ -379,18 +413,18 @@ class GamePassController {
     }
 
     if (!req.session.userId) {
-      return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
+      return refuse(401, { success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
     }
 
     if (!await validTopup(req.body)) {
-      return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
+      return refuse(400, { success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
 
     // Renewed silently through the OAuth refresh token; only a buyer whose
     // Roblox consent is truly gone is asked to sign in again.
     const accessToken = await freshAccessToken(req, this.RobloxAuth);
     if (!accessToken) {
-      return res.status(401).json({
+      return refuse(401, {
         success: false,
         error: 'Roblox зөвшөөрлийн хугацаа дууссан. Дахин нэвтэрнэ үү.'
       });
@@ -401,7 +435,7 @@ class GamePassController {
     // for them removes a step; with none, no amount of UI helps — say so
     // plainly and point at the route that does work.
     if (!authorizedUniverseIds.length) {
-      return res.status(403).json({
+      return refuse(403, {
         success: false,
         error:
           'Танд Game Pass үүсгэх боломжтой Roblox experience алга байна. '
@@ -419,7 +453,7 @@ class GamePassController {
       || (authorizedUniverseIds.length === 1 ? authorizedUniverseIds[0] : '');
 
     if (!/^\d+$/.test(normalizedUniverseId)) {
-      return res.status(400).json({
+      return refuse(400, {
         success: false,
         error: 'Аль experience дээр үүсгэхээ сонгоно уу.',
         reason: 'universe_required'
@@ -427,7 +461,7 @@ class GamePassController {
     }
 
     if (!authorizedUniverseIds.includes(normalizedUniverseId)) {
-      return res.status(403).json({
+      return refuse(403, {
         success: false,
         error: 'Энэ experience-д Game Pass үүсгэх зөвшөөрөл өгөөгүй байна.'
       });
@@ -438,7 +472,8 @@ class GamePassController {
 
       const existing = await this.getActiveOrderForUser(req.session.userId);
       if (existing) {
-        return this.respondWithExistingOrder(res, existing);
+        await this.respondWithExistingOrder(res, existing);
+        return null;
       }
 
       // Checked live, right before the pass exists: the buyer may have
@@ -449,14 +484,14 @@ class GamePassController {
         readiness = await this.checkExperience(normalizedUniverseId, accessToken);
       } catch (error) {
         console.error('Experience readiness check failed:', error.response?.status || error.message);
-        return res.status(502).json({
+        return refuse(502, {
           success: false,
           error: 'Тоглоомын тохиргоог Roblox-оос шалгаж чадсангүй. Дахин оролдоно уу.',
           reason: 'readiness_check_failed'
         });
       }
       if (!readiness.ready) {
-        return res.status(409).json({
+        return refuse(409, {
           success: false,
           error: readinessMessage(readiness),
           reason: 'experience_not_ready',
@@ -465,29 +500,55 @@ class GamePassController {
       }
 
       const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
-      const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
-      const listedPrice = Math.ceil(deliveredRobux / SELLER_PAYOUT_RATE);
+      const listedPrice = Math.ceil(quote.deliveredRobux / SELLER_PAYOUT_RATE);
 
-      // Reference first: the pass is named after it, so it has to exist
-      // before we call Roblox. A reference burned by a later failure costs
-      // nothing — they're random and there is no sequence to keep gapless.
+      let pass;
+      try {
+        pass = await this.preparePass(req, { universeId: normalizedUniverseId, price: listedPrice, accessToken });
+      } catch (error) {
+        console.error('Create Roblox game pass error:', error.response?.data || error.message);
+        return refuse(error.response?.status >= 400 && error.response?.status < 500 ? 400 : 502, {
+          success: false, error: PASS_FAILED_MESSAGE, reason: 'pass_failed'
+        });
+      }
+      if (!pass.seen) {
+        return refuse(409, {
+          success: false,
+          error: 'Манай bot таны Game Pass-ийг одоогоор харахгүй байна.',
+          reason: 'bot_cannot_see'
+        });
+      }
+      return { quote, pass, listedPrice };
+    } catch (error) {
+      if (error.code === 'PHONE_NOT_LINKED') return refuse(403, { success: false, error: error.message });
+      if (error.code === 'PACKAGE_NOT_FOUND') return refuse(400, { success: false, error: error.message });
+      console.error('Preparing a game pass order failed:', error.response?.data || error.message);
+      return refuse(502, { success: false, error: PASS_FAILED_MESSAGE, reason: 'pass_failed' });
+    }
+  }
+
+  // POST /gamepass/prepare — the same checks with no order at the end, so the
+  // payment window only opens for a pass the bot can really buy.
+  async prepareGamePass(req, res) {
+    if (await this.readyPass(req, res)) res.json({ success: true });
+  }
+
+  async createGamePass(req, res) {
+    const ready = await this.readyPass(req, res);
+    if (!ready) return;
+    const { quote, pass, listedPrice } = ready;
+    const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
+
+    try {
       const paymentReference = await generateUniqueReference(this.dbHelpers);
-      const { name, description } = GAME_PASS_IDENTITY;
-      const robloxGamePass = await this.RobloxAuth.createGamePass({
-        accessToken,
-        universeId: normalizedUniverseId,
-        name,
-        description,
-        price: listedPrice
-      });
       const gamePass = await new Promise((resolve, reject) => {
         this.dbHelpers.createGamePassOrder(
           req.session.userId,
-          name,
-          description,
+          GAME_PASS_IDENTITY.name,
+          GAME_PASS_IDENTITY.description,
           desiredRobux,
-          robloxGamePass.gamePassId,
-          normalizedUniverseId,
+          pass.gamePassId,
+          pass.universeId,
           listedPrice,
           quote.amountMnt,
           quote.ratePer100Mnt,
@@ -497,6 +558,8 @@ class GamePassController {
           (error, result) => error ? reject(error) : resolve(result)
         );
       });
+      // One pass, one order.
+      delete req.session.preparedPass;
 
       // Written as `pending`: the creator has earned nothing yet, and will
       // not until this order is actually delivered.
@@ -510,22 +573,13 @@ class GamePassController {
         }),
         message: 'Game Pass үүслээ. Төлбөр баталгаажуулах дараалалд нэмэгдлээ.',
         deliveryMethod: 'gamepass',
-        gamePassId: robloxGamePass.gamePassId,
-        purchaseUrl: `https://www.roblox.com/game-pass/${robloxGamePass.gamePassId}`,
+        gamePassId: pass.gamePassId,
+        purchaseUrl: `https://www.roblox.com/game-pass/${pass.gamePassId}`,
         listedPrice
       });
     } catch (error) {
-      if (error.code === 'PHONE_NOT_LINKED') {
-        return res.status(403).json({ success: false, error: error.message });
-      }
-      if (error.code === 'PACKAGE_NOT_FOUND') {
-        return res.status(400).json({ success: false, error: error.message });
-      }
-      console.error('Create Roblox game pass error:', error.response?.data || error.message);
-      res.status(error.response?.status >= 400 && error.response?.status < 500 ? 400 : 502).json({
-        success: false,
-        error: 'Roblox дээр Game Pass үүсгэж чадсангүй. Experience-ийн зөвшөөрөл болон үнийг шалгана уу.'
-      });
+      console.error('Create game pass order error:', error.message);
+      res.status(500).json({ success: false, error: 'Захиалга үүсгэж чадсангүй. Дахин оролдоно уу.' });
     }
   }
 
@@ -663,9 +717,9 @@ class GamePassController {
     }
   }
 
-  // The route for everyone neither automatic route can serve — see
-  // services/manual-route.js. Priced and referenced exactly like a group
-  // order; the difference is that an admin delivers it from a Messenger chat.
+  // The way out for a buyer who cannot get their game or Game Pass ready: they
+  // pay now, send us the order code, and an admin does the setup with them. See
+  // services/manual-route.js. Priced and referenced like every other order.
   async createManualOrder(req, res) {
     if (!req.session.userId) {
       return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
@@ -676,11 +730,10 @@ class GamePassController {
       return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
 
-    // Refused before anything is written: an order whose only way forward is
-    // a chat link we cannot hand out is a paid order nobody will ever see.
-    const messenger = messengerUrl();
-    if (!messenger) {
-      console.error('Manual order refused: MESSENGER_URL is missing or not a Messenger link.');
+    // Refused before anything is written: a buyer with nowhere to send their
+    // code would be a paid order nobody ever sees.
+    if (!contactUrl()) {
+      console.error('Manual order refused: no FACEBOOK_PAGE_URL or MESSENGER_URL.');
       return res.status(503).json({ success: false, error: MESSENGER_NOT_CONFIGURED_MESSAGE });
     }
 
@@ -717,9 +770,8 @@ class GamePassController {
           paymentReference,
           banks: await this.getBankDetails()
         }),
-        message: 'Захиалга үүслээ. Messenger-ээр бидэнд кодоо илгээнэ үү.',
-        deliveryMethod: 'manual',
-        messengerUrl: messenger
+        message: 'Захиалга үүслээ. Төлсний дараа кодоо манай Facebook хуудсанд илгээнэ үү.',
+        deliveryMethod: 'manual'
       });
     } catch (error) {
       if (error.code === 'PHONE_NOT_LINKED') {

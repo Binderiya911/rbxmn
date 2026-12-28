@@ -1,15 +1,27 @@
 <!-- «Энгийн цэнэглэлт» needs a game of the buyer's own. Opened when they go to
-     buy without one shared with us, or when the shared one is not ready. -->
+     buy without one shared with us, or when the shared one is not ready. When
+     they cannot get there, an admin does it for them after they pay. -->
 <script lang="ts">
 	import GameSteps from '../../shared/GameSteps.svelte';
+	import AdminSetup from '../../shared/AdminSetup.svelte';
 	import { checkout } from './store.svelte';
 
 	const prompt = $derived(checkout.gamePrompt);
+	const steps = $derived(prompt?.kind === 'select' || prompt?.kind === 'setup');
+	// The two dialogs hand over to each other, so each only closes itself.
+	const close = (mine: boolean) => { if (mine) checkout.gamePrompt = null; };
 </script>
 
 <GameSteps
-	open={Boolean(prompt)}
+	open={steps}
 	message={prompt?.kind === 'setup' ? prompt.message : null}
-	choose={() => checkout.signIn()}
-	close={() => (checkout.gamePrompt = null)}
+	choose={() => checkout.signIn(true)}
+	askAdmin={checkout.contactUrl ? () => (checkout.gamePrompt = { kind: 'admin', failed: false }) : undefined}
+	close={() => close(steps)}
+/>
+<AdminSetup
+	open={prompt?.kind === 'admin'}
+	failed={prompt?.kind === 'admin' && prompt.failed}
+	choose={() => checkout.payAdminSetup()}
+	close={() => close(prompt?.kind === 'admin')}
 />

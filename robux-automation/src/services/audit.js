@@ -56,6 +56,7 @@ const ACTIONS = {
   BOT_ACCOUNT_UPDATED: 'bot.account_updated',
   BOT_ACCOUNT_REMOVED: 'bot.account_removed',
   BOT_TWO_FACTOR_UPDATED: 'bot.two_factor_updated',
+  BOT_TEST_PURCHASE: 'bot.test_purchase',
   BOT_TWO_FACTOR_SOLVED: 'bot.two_factor_solved'
 };
 

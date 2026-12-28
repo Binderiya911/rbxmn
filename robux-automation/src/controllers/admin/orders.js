@@ -1,18 +1,7 @@
 // The order queue: reviewing payment, fulfilling, and resolving deliveries that stalled.
-const crypto = require('crypto');
 const RobloxGroup = require('../../services/roblox-group');
-
-// The same UUID-shaped key for the same order and pass, every time. Roblox
-// uses it to recognise a repeated purchase request, so pressing "deliver"
-// twice — or retrying after a timeout whose outcome is unknown — cannot buy
-// the pass a second time.
-function purchaseIdempotencyKey(order) {
-  const hex = crypto.createHash('sha256')
-    .update(`rbxmn-gamepass-order-${order.id}-${order.roblox_gamepass_id}`)
-    .digest('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
 const { attemptGroupDelivery } = require('../../services/group-delivery');
+const { deliverGamePass, deliveryDetails, attemptGamePassDelivery } = require('../../services/gamepass-delivery');
 const { ACTION, describeDeliveryFailure } = require('../../services/delivery-errors');
 const { ORDER_STATUS } = require('../../services/order-status');
 const { statusLabel } = require('../../services/order-status');
@@ -249,97 +238,27 @@ module.exports = {
         return this.completeManualOrder(req, res, order);
       }
 
-      // Same lock the group route uses: claim the order before the
-      // verification call so two admins clicking at once can't both complete
-      // it. Verification is read-only, so a failure here safely releases.
-      const claimed = await orders.claimForFulfillment(this.dbHelpers, orderId);
-      if (!claimed) {
-        return res.status(409).json({
+      const outcome = await deliverGamePass(this.dbHelpers, this.RobloxAuth, order);
+      if (!outcome.delivered) {
+        return res.status(outcome.reason === 'unclear' ? 502 : 409).json({
           success: false,
-          error: 'Энэ захиалгыг өөр админ боловсруулж байна.'
+          error: outcome.message || 'Энэ захиалгыг өөр админ боловсруулж байна.'
         });
       }
-
-      let verification;
-      try {
-        verification = await this.verifyBotOwnsPass(order);
-      } catch (verifyError) {
-        await orders.releaseFulfillmentClaim(this.dbHelpers, orderId, verifyError.message);
-        if (verifyError.preflight) {
-          return res.status(409).json({ success: false, error: verifyError.message });
-        }
-        throw verifyError;
-      }
-
-      // Not owning it yet is the ordinary case rather than a failure. Buying
-      // the pass used to be a manual step — an admin opening its page and
-      // clicking through — which turns out to be a step nobody could take:
-      // Roblox serves a pass page only to the account that created it, so the
-      // seller sees 404 no matter what. The purchase never needed that page.
-      // The bot buys it here through the same call the Roblox client makes for
-      // an in-experience purchase prompt.
-      let purchase = null;
-      if (!verification.owned) {
-        try {
-          purchase = await this.purchaseGamePassForOrder(order);
-        } catch (purchaseError) {
-          // A timeout may mean Roblox accepted the purchase. Keep the lock
-          // until an operator checks history, including before any refund.
-          if (purchaseError.preflight) {
-            await orders.releaseFulfillmentClaim(this.dbHelpers, orderId, purchaseError.message);
-            return res.status(409).json({ success: false, error: purchaseError.message });
-          }
-          await orders.recordFulfillmentError(this.dbHelpers, orderId, purchaseError.message);
-          return res.status(502).json({
-            success: false,
-            error: 'Худалдан авалтын үр дүн тодорхойгүй. Дахин худалдан авах, төлбөр буцаахаас өмнө Roblox гүйлгээг шалгаж, гацсан захиалгыг шийдвэрлэнэ үү.'
-          });
-        }
-
-        // Ownership stays the thing that completes an order. Roblox accepting
-        // the charge is a claim about a payment; the inventory is the delivery.
-        // Closing the order on the first without the second would mark Robux
-        // delivered on the strength of a promise.
-        try {
-          verification = await this.verifyBotOwnsPass(order);
-        } catch {
-          verification = null;
-        }
-        if (!verification?.owned) {
-          await orders.recordFulfillmentError(
-            this.dbHelpers, orderId, 'Purchase accepted but pass ownership is unconfirmed.'
-          );
-          return res.status(502).json({
-            success: false,
-            error: 'Худалдан авалт амжилттай гэж хариулсан ч Roblox inventory баталгаажаагүй байна. Гүйлгээг шалгаж гацсан захиалгыг шийдвэрлэнэ үү.'
-          });
-        }
-      }
-
-      await orders.markCompleted(this.dbHelpers, orderId);
 
       await recordAdminAction(this.dbHelpers, req, ACTIONS.ORDER_FULFILLED, {
         entityType: 'order',
         entityId: orderId,
-        details: {
-          route: 'gamepass',
-          gamePassId: order.roblox_gamepass_id,
-          deliveredRobux: order.delivered_robux || order.price,
-          verifiedVia: 'inventory_api',
-          sellerUserId: verification.sellerUserId,
-          // Whether this run spent Robux, and what Roblox charged for it.
-          purchasedNow: Boolean(purchase),
-          robuxSpent: purchase ? Number(order.listed_price) : 0
-        }
+        details: deliveryDetails(order, outcome)
       });
 
       res.json({
         success: true,
-        message: purchase
+        message: outcome.purchased
           ? 'Game Pass-ийг bot аккаунтаар худалдаж авлаа. Захиалга дууссан.'
           : 'Roblox inventory баталгаажлаа. Захиалга дууссан.',
-        sellerUserId: verification.sellerUserId,
-        purchasedNow: Boolean(purchase)
+        sellerUserId: outcome.sellerUserId,
+        purchasedNow: outcome.purchased
       });
     } catch (error) {
       // Roblox's status and body are what tell a bad cookie (401) from a
@@ -354,98 +273,6 @@ module.exports = {
           : `Bot-ын Roblox inventory шалгаж чадсангүй${status ? ` (Roblox ${status})` : ''}. Дахин оролдоно уу.`
       });
     }
-  },
-
-  // Whether the seller bot — the account that buys and pays — already owns
-  // this order's pass. Checked with the bot's own login rather than an Open
-  // Cloud key, so it cannot drift onto a different account.
-  async verifyBotOwnsPass(order) {
-    const bot = await new Promise((resolve, reject) => {
-      this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
-    });
-    if (!bot?.cookie) {
-      throw Object.assign(
-        new Error('Seller bot аккаунт тохируулагдаагүй тул худалдан авалт хийх боломжгүй.'),
-        { preflight: true }
-      );
-    }
-    const botRobloxId = bot.roblox_id
-      ? String(bot.roblox_id)
-      : (await RobloxGroup.getAuthenticatedBotUser(bot.cookie)).robloxId;
-    const owned = await RobloxGroup.botOwnsGamePass(bot.cookie, botRobloxId, order.roblox_gamepass_id);
-    return { owned, sellerUserId: botRobloxId };
-  },
-
-  // Buys the pass this order is waiting on, with the seller bot's credential.
-  //
-  // Every guard here answers the same question: is the bot about to spend its
-  // Robux on exactly the listing this order was priced against? The pass has
-  // to belong to the buyer named on the order, and it has to still cost what
-  // the order recorded — otherwise a buyer could raise their pass price after
-  // ordering, or a tampered row could aim the bot's balance at any creator on
-  // Roblox. Roblox re-checks both server-side from the values sent with the
-  // charge; these checks exist so a mismatch is refused here, with a message
-  // that says which fact moved.
-  async purchaseGamePassForOrder(order) {
-    const bot = await new Promise((resolve, reject) => {
-      this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
-    });
-    if (!bot?.cookie) {
-      throw Object.assign(
-        new Error('Seller bot аккаунт тохируулагдаагүй тул худалдан авалт хийх боломжгүй.'),
-        { preflight: true }
-      );
-    }
-
-    // Is the bot's saved login still a login? Roblox answers an expired one
-    // with confusing errors further down ("Invalid arguments"), so ask first
-    // and say plainly what to fix.
-    try {
-      await RobloxGroup.getAuthenticatedBotUser(bot.cookie);
-    } catch (error) {
-      if (error.response?.status === 401) {
-        throw Object.assign(
-          new Error('Bot аккаунтын Roblox нэвтрэлт (cookie) хүчингүй болсон байна. Admin / Групп / Bot хэсэгт шинэ cookie оруулна уу.'),
-          { preflight: true }
-        );
-      }
-      throw error;
-    }
-
-    const withUser = await orders.getOrderWithUser(this.dbHelpers, order.id);
-    const product = await this.RobloxAuth.getGamePassProductInfo(order.roblox_gamepass_id);
-
-    if (!product.isForSale) {
-      throw Object.assign(
-        new Error('Энэ Game Pass одоогоор худалдаанд байхгүй байна.'),
-        { preflight: true }
-      );
-    }
-    if (product.sellerId !== Number(withUser?.roblox_id)) {
-      throw Object.assign(
-        new Error('Game Pass захиалагчийн Roblox аккаунтынх биш байна.'),
-        { preflight: true }
-      );
-    }
-    if (product.priceInRobux !== Number(order.listed_price)) {
-      throw Object.assign(
-        new Error(
-          `Game Pass-ийн үнэ өөрчлөгдсөн байна (Roblox: ${product.priceInRobux} Robux, захиалга: ${order.listed_price} Robux).`
-        ),
-        { preflight: true }
-      );
-    }
-
-    return RobloxGroup.buyGamePass({
-      gamePassId: order.roblox_gamepass_id,
-      // The purchase URL takes the pass's *product* id, not its game pass id.
-      productId: product.productId,
-      // From the order row, which the listing was just checked against above.
-      expectedPrice: Number(order.listed_price),
-      idempotencyKey: purchaseIdempotencyKey(order),
-      cookie: bot.cookie,
-      totpSecret: bot.totp_secret
-    });
   },
 
   async markOrderPaymentReceived(req, res) {
@@ -523,7 +350,18 @@ module.exports = {
         });
       }
 
-      res.json({ success: true, message: 'Төлбөрийг баталгаажууллаа. Game Pass авахад бэлэн.' });
+      const outcome = order
+        ? await attemptGamePassDelivery(this.dbHelpers, this.RobloxAuth, order).catch((error) => {
+          console.error(`Automatic purchase for order #${orderId} failed:`, error.response?.status || error.message);
+          return { delivered: false };
+        })
+        : { delivered: false };
+      res.json({
+        success: true,
+        message: outcome.delivered
+          ? 'Төлбөр баталгаажлаа. Bot Game Pass-ийг худалдаж авлаа.'
+          : `Төлбөрийг баталгаажууллаа. Bot Game Pass-ийг авч чадсангүй${outcome.message ? `: ${outcome.message}` : '. Захиалгын мөрөөс дахин оролдоно уу.'}`
+      });
     } catch (error) {
       console.error('Mark order payment error:', error);
       res.status(500).json({ success: false, error: 'Төлбөрийн төлөв шинэчлэгдсэнгүй.' });

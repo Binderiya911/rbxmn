@@ -8,7 +8,7 @@
 	import { ART } from '../art';
 
 	const STAGES = ['Захиалга', 'Төлбөр', 'Хүргэлт', 'Дууссан'];
-	const NAMES = { fruit: 'Blox Fruits · Оператор хүргэнэ', group: 'VIP · Шууд цэнэглэлт', robux_send: 'Админтай холбогдож шууд цэнэглэх', gamepass: 'Энгийн цэнэглэлт' } as const;
+	const NAMES = { fruit: 'Blox Fruits · Оператор хүргэнэ', group: 'VIP · Шууд цэнэглэлт', robux_send: 'Админтай холбогдож шууд цэнэглэх', gamepass: 'Энгийн цэнэглэлт', manual: 'Админ тохируулж өгнө' } as const;
 	const PAYABLE = ['awaiting_payment', 'payment_rejected'];
 	// Paid, not yet delivered: an admin-delivered order needs its code sent to us.
 	const PAID = ['payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
@@ -29,7 +29,7 @@
 	const art = $derived(pendingWait ? ART.pending : done ? ART.success : failed ? ART.error : ART.waiting);
 	const moving = $derived(!done && !failed && !refund && (checkout.live || PAID.includes(order.status)));
 	const fruit = $derived(order.method === 'fruit');
-	const contactAdmin = $derived((fruit || order.method === 'robux_send') && PAID.includes(order.status));
+	const contactAdmin = $derived((fruit || ['robux_send', 'manual'].includes(order.method)) && PAID.includes(order.status));
 	const facebook = $derived(fruit ? fruitContact : checkout.contactUrl);
 
 	async function requestRefund() {
@@ -126,7 +126,7 @@
 	{#if contactAdmin}
 		<div class="lp-status is-ok lp-contact">
 			<strong>✓ Төлбөр амжилттай</strong>
-			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
+			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : order.method === 'manual' ? 'Админ тоглоом, Game Pass-ийг тань тохируулна. Дарааллаас хамаарч хариу өгөхөд хэдэн цаг болно.' : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
 			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `ID хуулах · ${order.reference}`}</button>
 			{#if facebook}
 				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>

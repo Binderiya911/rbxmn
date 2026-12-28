@@ -3,6 +3,7 @@
 // dresses it to match the landing page.
 import './app/app.css';
 import { mount } from 'svelte';
+import LoginGuide from './shared/LoginGuide.svelte';
 import DotGrid from './lib/svelte-bits/DotGrid.svelte';
 import GameGuide from './app/GameGuide.svelte';
 
@@ -15,3 +16,4 @@ if (dots) {
 }
 
 mount(GameGuide, { target: document.body });
+mount(LoginGuide, { target: document.body });

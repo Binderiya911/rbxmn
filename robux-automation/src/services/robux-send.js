@@ -133,6 +133,20 @@ function botProfileUrl(bot) {
 }
 
 /**
+ * What the bot sees between itself and this account, in Roblox's own words:
+ * 'Friends', 'RequestReceived' (they asked the bot), 'RequestSent',
+ * 'NotFriends', or '' when Roblox did not say. Changes nothing.
+ */
+async function friendStatus(bot, robloxId) {
+  const response = await axios.get(
+    `${FRIENDS_URL}/${encodeURIComponent(bot.roblox_id)}/friends/statuses`,
+    { params: { userIds: String(robloxId) }, headers: cookieHeader(bot.cookie), timeout: REQUEST_TIMEOUT_MS }
+  );
+  const row = (response.data?.data || []).find((entry) => String(entry.id) === String(robloxId));
+  return String(row?.status || '');
+}
+
+/**
  * Is the buyer friends with the bot? If the buyer has sent the bot a friend
  * request, the bot accepts it here — that is the whole setup step, and
  * nobody should have to wait for an admin to click "accept".
@@ -149,12 +163,7 @@ async function ensureFriendship(bot, buyerRobloxId) {
     throw Object.assign(new Error('Roblox аккаунт буруу байна.'), { code: 'INVALID_BUYER' });
   }
 
-  const response = await axios.get(
-    `${FRIENDS_URL}/${encodeURIComponent(bot.roblox_id)}/friends/statuses`,
-    { params: { userIds: buyerId }, headers: cookieHeader(bot.cookie), timeout: REQUEST_TIMEOUT_MS }
-  );
-  const row = (response.data?.data || []).find((entry) => String(entry.id) === buyerId);
-  const status = String(row?.status || '');
+  const status = await friendStatus(bot, buyerId);
 
   if (status === 'Friends') return 'friends';
 
@@ -232,6 +241,7 @@ module.exports = {
   setLimits,
   getUsage,
   refusalFor,
+  friendStatus,
   ensureFriendship,
   acceptWaitingFriend,
   botProfileUrl,

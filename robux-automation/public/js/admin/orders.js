@@ -196,7 +196,7 @@ function renderOrders(orders) {
     const methodNote = fruit ? 'Blox Fruits' : isGroup
       ? 'Группээр'
       : isManual
-        ? 'Гараар (Messenger)'
+        ? 'Админ тохируулна'
         : isRobuxSend
           ? `Robux Send · ${formatNumber(order.delivered_robux || order.price)} Robux`
           : `Pass: ${formatNumber(order.listed_price)} Robux`;
@@ -204,7 +204,7 @@ function renderOrders(orders) {
       : isGroup
       ? 'Групп'
       : isManual
-        ? 'Messenger'
+        ? 'Facebook · Админ'
         : isRobuxSend
           ? `<a href="https://www.roblox.com/users/${Number(order.roblox_id)}/profile" target="_blank" rel="noopener noreferrer">Robux Send / ${escapeHtml(order.username)}</a>`
           : !order.purchaseUrl ? "—" : `<a href="${escapeHtml(order.purchaseUrl)}" target="_blank" rel="noopener noreferrer">#${Number(order.roblox_gamepass_id)}</a>`;
@@ -226,7 +226,7 @@ function renderOrders(orders) {
           ${order.rejection_reason ? `<small class="reject-reason">${escapeHtml(order.rejection_reason)}</small>` : ''}
         </td>
         <td data-label="Баримт">${receiptCell(order)}</td>
-        <td data-label="Хүргэлт">${deliveryCell}</td>
+        <td data-label="Хүргэлт">${deliveryCell}${order.status === 'fulfillment_pending' && order.fulfillment_error ? `<small class="reject-reason">Bot авч чадсангүй: ${escapeHtml(order.fulfillment_error)}</small>` : ''}</td>
         <td data-label="Үйлдэл" class="action-buttons">${actionCell(order, view)}</td>
       </tr>`;
   }).join('');

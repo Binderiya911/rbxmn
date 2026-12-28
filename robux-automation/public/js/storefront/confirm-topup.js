@@ -9,11 +9,15 @@ export function payNotice(method, firstTopup) {
     text: (firstTopup
       ? 'Анх удаагаа цэнэглүүлж буй учир Robux ойролцоогоор 5 хоногийн дараа хаягт орно.'
       : 'Энгийн цэнэглэлт сонгосон учир Robux ойролцоогоор 5 хоногийн дараа хаягт орно.')
-      + ' Энэ хугацаанд Roblox дээр Pending гэж харагдана.'
+      + ' Төлмөгц bot таны Game Pass-ийг авна. Энэ хугацаанд Roblox дээр Pending гэж харагдана.'
   };
   if (method === 'group') return {
     title: 'Robux шууд орно',
     text: 'Таны VIP эрх нээлттэй. Төлбөр баталгаажмагц Robux хаягт автоматаар орно.'
+  };
+  if (method === 'manual') return {
+    title: 'Админ тохируулж өгнө',
+    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ тоглоом, Game Pass-ийг тань тохируулна. Дарааллаас хамаарч хариу өгөхөд хэдэн цаг болно.'
   };
   if (method === 'fruit') return {
     title: 'Оператор хүргэнэ',
@@ -52,12 +56,13 @@ async function showPayNotice({ title, text }) {
 // The payment window: who receives it, what it costs, then «Төлбөр төлөх» and
 // the notice above. No "do not show again" flag. Every order, including a
 // retry from history, has its own review. Closing or Escape cancels it.
-export async function confirmTopup({ username, method, robux, amountMnt, productName, switchAccount, firstTopup }) {
+export async function confirmTopup({ username, method, robux, amountMnt, productName, switchAccount, firstTopup, informed = false }) {
   if (!username) throw new Error('Аккаунтаа дахин шалгахын тулд хуудсаа шинэчилнэ үү.');
   const fruit = method === 'fruit';
   if (fruit && !productName) throw new Error('Бүтээгдэхүүнээ дахин шалгана уу.');
   const pending = method === 'gamepass';
   const vip = method === 'group';
+  const manual = method === 'manual';
   const dialog = document.createElement('dialog');
   dialog.className = 'rbx-review' + (fruit ? ' is-fruit' : vip ? ' is-vip' : '');
   dialog.setAttribute('aria-labelledby', 'review-title');
@@ -65,9 +70,9 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
   dialog.innerHTML = `
     <form method="dialog">
       <div class="review-banner">
-        <div><small>${fruit ? 'BLOX FRUITS' : vip ? 'VIP · ШУУД' : 'АНХААР · PENDING ROBUX'}</small>
-        <h2 id="review-title">${fruit ? 'Permanent' : vip ? 'Шууд цэнэглэлт' : '5 хоног'}</h2>
-        <b>${fruit ? 'Оператор хүргэнэ' : vip ? 'Автомат хүргэлт' : pending ? 'орчим хүлээнэ' : 'зөвхөн Game Pass үед'}</b></div>
+        <div><small>${fruit ? 'BLOX FRUITS' : vip ? 'VIP · ШУУД' : manual ? 'АДМИН ТОХИРУУЛНА' : 'АНХААР · PENDING ROBUX'}</small>
+        <h2 id="review-title">${fruit ? 'Permanent' : vip ? 'Шууд цэнэглэлт' : manual ? 'Админ' : '5 хоног'}</h2>
+        <b>${fruit ? 'Оператор хүргэнэ' : vip ? 'Автомат хүргэлт' : pending ? 'орчим хүлээнэ' : manual ? 'тохируулж өгнө' : 'зөвхөн Game Pass үед'}</b></div>
         <img src="/img/avatars/${fruit ? 'wizard' : vip ? 'success-thumbs' : 'alert-red'}.webp" alt="">
       </div>
       <div class="review-content">
@@ -88,6 +93,7 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
     : pending
     ? 'Хүргэлт эхлэхээс өмнө буцаалт хүсэж болно. Game Pass зарагдаж Robux Pending хэсэгт орсны дараа төлбөр буцаахгүй. Дахин төлөх шаардлагагүй.'
     : vip ? 'Төлбөр баталгаажмагц группээр автоматаар цэнэглэнэ. Амжилттай хүрсэн бол төлбөр буцаахгүй.'
+    : method === 'manual' ? 'Захиалгын кодоо манай Facebook хуудсанд илгээмэгц админ тоглоом, Game Pass-ийг тань тохируулж, Robux-ыг хүргэнэ. Хариу өгөхөд хэдэн цаг болж магадгүй.'
     : method === 'robux_send' ? 'Захиалгын кодоо админд илгээнэ үү. Аккаунтын асуудлаас болж Robux Send хүргэх боломжгүйг баталгаажуулснаас хойш 24 цагийн дотор төлбөрийг буцаана.'
     : '5 хоногийн хүлээлт зөвхөн Game Pass-д хамаарна. Та админаар цэнэглүүлэхээр сонгосон. Төлбөр баталгаажсаны дараа захиалгын кодоо админд илгээнэ.';
   find('.review-recipient strong').textContent = '@' + username;
@@ -96,7 +102,7 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
   const payButton = find('.review-ok');
   find('button[value=switch]').onclick = () => dialog.close('switch');
   payButton.onclick = async () => {
-    if (await showPayNotice(payNotice(method, firstTopup))) dialog.close('pay');
+    if (informed || await showPayNotice(payNotice(method, firstTopup))) dialog.close('pay');
     else payButton.focus();
   };
   document.body.append(dialog);

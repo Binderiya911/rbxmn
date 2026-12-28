@@ -36,11 +36,31 @@ export function takeLoginFailure() {
   return true;
 }
 
+// Roblox's approval page asks which game to share, and people miss it. The
+// page shows them what to press there first (web/shared/LoginGuide.svelte
+// answers this event). A page without the guide goes straight on.
+function afterGuide(leave) {
+  return new Promise((resolve, reject) => {
+    const go = () => leave().then(() => resolve(true));
+    const unanswered = window.dispatchEvent(new CustomEvent('login-guide', {
+      cancelable: true,
+      detail: { go, cancel: () => resolve(false) }
+    }));
+    if (unanswered) go().catch(reject);
+  });
+}
+
 /**
  * Send this tab to Roblox; it comes back to `next` signed in.
- * Resolves only if it failed to leave (it throws in that case).
+ * Resolves to false if the buyer closed the guide and stayed here.
+ * `guided` is for the game steps, which have just shown the same thing.
  */
-export async function signInHere(next) {
+export function signInHere(next, { guided = false } = {}) {
+  const leave = () => leaveForRoblox(next);
+  return guided ? leave().then(() => true) : afterGuide(leave);
+}
+
+async function leaveForRoblox(next) {
   const params = new URLSearchParams({ mode: 'redirect', next });
   const data = await request(
     `/auth/qr?${params}`,
@@ -105,7 +125,7 @@ export function initQrSignIn({ fold, image, note, onAuthenticated }) {
       // own server.
       image.src = data.qrCode;
       image.hidden = false;
-      note('QR код 10 минут хүчинтэй. Утсан дээрээ зөвшөөрөхийг хүлээж байна…');
+      note('QR код 10 минут хүчинтэй. Утсан дээрээ Continue дараад, тоглоомынхоо хажууд Select, доор нь Continue дарна уу.');
       poll(data.sessionId);
     } catch (error) {
       fold.open = false;
@@ -137,13 +157,16 @@ export function initSignInButton(button, { next, note }) {
   const label = button.textContent;
 
   button.addEventListener('click', async () => {
+    const ready = () => {
+      button.disabled = false;
+      button.textContent = label;
+    };
     button.disabled = true;
     button.textContent = 'Roblox руу шилжиж байна…';
     try {
-      await signInHere(typeof next === 'function' ? next() : next);
+      if (!await signInHere(typeof next === 'function' ? next() : next)) ready();
     } catch (error) {
-      button.disabled = false;
-      button.textContent = label;
+      ready();
       note(error.message, true);
     }
   });

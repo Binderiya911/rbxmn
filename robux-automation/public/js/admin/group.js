@@ -220,9 +220,91 @@ function initMemberships() {
   });
 }
 
+const FRIEND_TEXT = {
+  Friends: 'Найз болсон',
+  RequestReceived: 'Найзын хүсэлт ирсэн, хүлээгдэж байна',
+  RequestSent: 'Bot хүсэлт илгээсэн, хүлээгдэж байна',
+  NotFriends: 'Найз биш'
+};
+
+function initBotPassTest() {
+  let last = null;
+  const idle = () => {
+    last = null;
+    $('bot-pass-facts').hidden = true;
+    $('bot-pass-friend').hidden = true;
+    $('bot-pass-buy').hidden = true;
+  };
+
+  async function check() {
+    const passId = $('bot-pass-id').value.trim();
+    const universeId = $('bot-pass-universe').value.trim();
+    idle();
+    if (!/^\d+$/.test(passId)) {
+      showResult($('bot-pass-result'), 'Game Pass ID-гаа тоогоор оруулна уу.', true);
+      return;
+    }
+    const data = await request(
+      `/admin/bot/pass/${passId}?${new URLSearchParams({ universeId })}`, undefined, 'Шалгаж чадсангүй.'
+    );
+    const yes = (value, on, off) => (value === null ? 'Roblox хариу өгсөнгүй' : value ? on : off);
+    const facts = [
+      `Зарагдаж байгаа эсэх: ${data.isForSale ? `Тийм, ${formatNumber(data.price)} Robux` : 'Үгүй'}`,
+      `Bot авсан эсэх: ${yes(data.owned, 'Аль хэдийн авсан', 'Аваагүй')}`,
+      `Эзэнтэй нь: ${FRIEND_TEXT[data.friend] || 'Roblox хариу өгсөнгүй'}`
+    ];
+    if (universeId) {
+      facts.push(`Тоглоом руу орж чадах эсэх: ${data.game ? (data.game.playable ? 'Тийм' : `Үгүй (${data.game.status})`) : 'Roblox хариу өгсөнгүй'}`);
+    }
+    $('bot-pass-facts').innerHTML = facts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join('');
+    $('bot-pass-facts').hidden = false;
+    $('bot-pass-friend').hidden = data.friend !== 'RequestReceived';
+    $('bot-pass-buy').hidden = !data.isForSale || data.owned === true || data.price > data.maxPrice;
+    $('bot-pass-buy').textContent = `Bot-оор ${formatNumber(data.price)} Robux-аар авах`;
+    last = { passId, price: data.price, sellerId: data.sellerId, botUsername: data.botUsername };
+  }
+
+  // Every action ends by asking Roblox again, so the list shows the outcome.
+  const run = (id, label, action) => $(id).addEventListener('click', async () => {
+    const button = $(id);
+    $('bot-pass-result').hidden = true;
+    setLoading(button, true, label);
+    let outcome = null;
+    try {
+      outcome = await action();
+    } catch (error) {
+      showResult($('bot-pass-result'), error.message, true);
+    } finally {
+      setLoading(button, false);
+    }
+    if (!outcome) return;
+    await check().catch(() => {});
+    showResult($('bot-pass-result'), outcome);
+  });
+
+  run('bot-pass-check', 'Шалгаж байна…', check);
+  run('bot-pass-friend', 'Зөвшөөрч байна…', async () => (
+    await request('/admin/bot/friend', jsonBody('POST', { robloxId: last.sellerId }), 'Зөвшөөрч чадсангүй.')
+  ).message);
+  run('bot-pass-buy', 'Авч байна…', async () => {
+    const { passId, price, botUsername } = last;
+    const confirmed = await confirmDialog(
+      'Bot-оор Game Pass авах',
+      `${botUsername} аккаунтаас ${formatNumber(price)} Robux зарцуулна. Буцаах боломжгүй.`,
+      { confirmLabel: `${formatNumber(price)} Robux зарцуулах` }
+    );
+    if (!confirmed) return null;
+    return (await request(
+      `/admin/bot/pass/${passId}/buy`, jsonBody('POST', { expectedPrice: price }), 'Худалдан авч чадсангүй.'
+    )).message;
+  });
+  ['bot-pass-id', 'bot-pass-universe'].forEach((id) => $(id).addEventListener('input', idle));
+}
+
 export function initGroup() {
   initGroupForm();
   initBotAccount();
+  initBotPassTest();
   initMemberships();
   watchBotStatus();
 }

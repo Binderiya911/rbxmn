@@ -13,7 +13,6 @@ import { orderBlockedReason, gameGuideNeeded, openGameGuide, loadExperienceReadi
 import { loadProfile, renderLevel } from './profile.js';
 import { statusView, isSending, QUICK_CHECKS, SENDING_TEXT } from './order-status-view.js';
 import { selectTab } from './tabs.js';
-import { reserveMessengerTab, renderMessengerHandoff, messengerLink, messengerText } from './messenger.js';
 import { setOnlinePayVisible, initOnlinePayButton } from './online-pay.js';
 import { initGroupInvite, isGroupJoinRequired, openGroupJoinDialog } from './group-invite.js';
 import { initContactAdmin, renderContactAdmin } from './contact-admin.js';
@@ -107,13 +106,6 @@ function showPaymentPanel(data) {
   renderStatus(status, statusView(status, data.deliveryMethod), data.deliveryMethod);
 
   renderBonusNote(data);
-  renderMessengerHandoff({
-    deliveryMethod: data.deliveryMethod,
-    messengerUrl: data.messengerUrl,
-    reference: data.paymentReference,
-    robux: data.deliveredRobux || data.requestedRobux,
-    amountMnt: data.amountMnt
-  });
 
   // A resumed order may already be paid.
   setOnlinePayVisible('', CAN_PAY_ONLINE.includes(data.status || 'awaiting_payment'));
@@ -256,9 +248,13 @@ export function initOrder() {
     const button = $('create-order-btn');
 
     // The button was left enabled precisely so it can explain itself here.
+    if (!state.selectedOrderPackageId && !state.customRobux) {
+      showResult($('create-result'), 'Хүссэн хэмжээгээ оруулах эсвэл багц сонгоно уу.', true);
+      return;
+    }
     const guide = gameGuideNeeded();
     if (guide) {
-      openGameGuide(guide);
+      openGameGuide({ ...guide, payAdmin });
       return;
     }
     const blocked = orderBlockedReason();
@@ -267,61 +263,13 @@ export function initOrder() {
       return;
     }
 
-    if (!state.selectedOrderPackageId && !state.customRobux) {
-      showResult($('create-result'), 'Хүссэн хэмжээгээ оруулах эсвэл багц сонгоно уу.', true);
-      return;
-    }
-
-    let url;
-    const pkg = state.packages.find(p=>p.id===state.selectedOrderPackageId);
-    const quantity = state.customRobux || (pkg?.tiered && pkg.robuxAmount);
-    const body = {
-      ...(quantity ? {robuxAmount:quantity} : {packageId:state.selectedOrderPackageId}),
-      recipientId:state.recipientId
-    };
-    // Only the legacy manual route hands off to Messenger. Taken before the
-    // request, while this click still counts as a gesture — see
-    // reserveMessengerTab.
-    const messengerTab = state.method === 'manual' ? reserveMessengerTab() : null;
-    if (state.method === 'group') {
-      url = '/create-group-order';
-    } else if (state.method === 'robux_send') {
-      url = '/create-robux-send-order';
-    } else if (state.method === 'manual') {
-      url = '/create-manual-order';
-    } else {
-      // Name and description are the server's to generate. universeId is only
-      // sent when the buyer actually had a choice to make.
-      url = '/create-gamepass';
-      if (state.authorizedUniverseIds.length > 1) body.universeId = $('gamepass-universe').value;
-    }
-
-    setLoading(button, true, 'Үүсгэж байна…');
+    setLoading(button, true, state.method === 'gamepass' ? 'Game Pass бэлдэж, шалгаж байна…' : 'Үүсгэж байна…');
     try {
-      const data = await request(
-        url,
-        jsonBody('POST', body),
-        'Захиалга үүсгэж чадсангүй. Мэдээллээ шалгана уу.'
-      );
-      // The code goes to Messenger right away, before the buyer has to find
-      // the button. An order that turned out not to be manual (an older one
-      // of theirs still in flight) gives the tab back.
-      const order = {
-        reference: data.paymentReference,
-        robux: data.deliveredRobux || data.requestedRobux,
-        amountMnt: data.amountMnt
-      };
-      const link = data.deliveryMethod === 'manual' ? messengerLink(data.messengerUrl, order) : null;
-      if (messengerTab) {
-        if (link) messengerTab.go(link, messengerText(order));
-        else messengerTab.cancel();
-      }
-      showPaymentPanel(data);
-      loadProfile();
-      refreshHistory();
+      await placeOrder(state.method);
     } catch (error) {
-      messengerTab?.cancel();
-      showResult($('create-result'), error.message, true);
+      // No pass, or one the bot cannot see: offer to pay and leave it to an admin.
+      if (['bot_cannot_see', 'pass_failed'].includes(error.data?.reason)) openGameGuide({ failed: true, payAdmin });
+      else showResult($('create-result'), error.message, true);
       // Most likely the experience changed on Roblox since we last looked;
       // redraw the checklist from what Roblox says now.
       if (state.method === 'gamepass') loadExperienceReadiness();
@@ -332,3 +280,26 @@ export function initOrder() {
     }
   });
 }
+
+const CREATE_URL = { group: '/create-group-order', robux_send: '/create-robux-send-order', manual: '/create-manual-order' };
+
+async function placeOrder(method) {
+  const pkg = state.packages.find(p=>p.id===state.selectedOrderPackageId);
+  const quantity = state.customRobux || (pkg?.tiered && pkg.robuxAmount);
+  const body = {
+    ...(quantity ? {robuxAmount:quantity} : {packageId:state.selectedOrderPackageId}),
+    recipientId:state.recipientId
+  };
+  // universeId is only sent when the buyer actually had a choice to make.
+  if (!CREATE_URL[method] && state.authorizedUniverseIds.length > 1) body.universeId = $('gamepass-universe').value;
+  const data = await request(
+    CREATE_URL[method] || '/create-gamepass',
+    jsonBody('POST', body),
+    'Захиалга үүсгэж чадсангүй. Мэдээллээ шалгана уу.'
+  );
+  showPaymentPanel(data);
+  loadProfile();
+  refreshHistory();
+}
+
+const payAdmin = () => placeOrder('manual');

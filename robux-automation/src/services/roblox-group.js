@@ -453,6 +453,17 @@ class RobloxGroup {
     return response.data;
   }
 
+  // Whether the bot's own account may open a game: 'Playable', or Roblox's
+  // reason why not. A private game answers differently to its testers.
+  static async getPlayability(universeId, cookie) {
+    const response = await withRetry(() => axios.get(
+      'https://games.roblox.com/v1/games/multiget-playability-status',
+      { params: { universeIds: String(universeId) }, headers: cookieHeader(cookie), timeout: REQUEST_TIMEOUT_MS }
+    ));
+    const row = (response.data || []).find((entry) => String(entry.universeId) === String(universeId));
+    return row ? { status: row.playabilityStatus || null, playable: row.isPlayable === true } : null;
+  }
+
   // The owner comes back alongside the name because it is the one fact that
   // decides whether a group can be paid out from at all: Roblox lets only the
   // group's owner spend its funds, so a group configured here that the bot

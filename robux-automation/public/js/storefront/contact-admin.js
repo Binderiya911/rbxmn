@@ -16,7 +16,7 @@ export async function renderContactAdmin({ deliveryMethod, status, reference }) 
   if (!box) return;
   const fruit = deliveryMethod === 'fruit';
   const show = (fruit ? ['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status)
-    : deliveryMethod === 'robux_send' && PAID.includes(status)) && Boolean(reference);
+    : ['robux_send', 'manual'].includes(deliveryMethod) && PAID.includes(status)) && Boolean(reference);
   currentReference = reference || '';
   if (!show) {
     box.hidden = true;

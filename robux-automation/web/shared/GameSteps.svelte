@@ -6,11 +6,15 @@
 	import { SELECT_STEPS, CREATE_STEPS, RELEASE_STEP } from './game-steps';
 
 	type Path = 'select' | 'create';
-	let { open, message = null, choose, close }: {
+	let { open, login = false, message = null, choose, askAdmin, close }: {
 		open: boolean;
+		/** On the way to sign in: only what to press on Roblox's page. */
+		login?: boolean;
 		/** Set when a game is shared but not ready: what is still missing. */
 		message?: string | null;
 		choose: () => Promise<unknown>;
+		/** Offers to pay now and leave the setup to an admin. */
+		askAdmin?: () => void;
 		close: () => void;
 	} = $props();
 
@@ -36,8 +40,10 @@
 		if (open && !dialog.open) {
 			dialog.showModal();
 			error = '';
+			busy = false;
 			const place = savedPlace();
-			if (message) show('create', RELEASE_STEP);
+			if (login) show('select', 0);
+			else if (message) show('create', RELEASE_STEP);
 			else if (place) show('create', place);
 			else show('select', 0);
 		}
@@ -84,21 +90,24 @@
 	}
 </script>
 
+<!-- Back from Roblox with the browser's Back button: the page returns as it was left. -->
+<svelte:window onpageshow={(event) => { if (event.persisted) busy = false; }} />
+
 {#snippet icon(d: string)}
 	<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
 {/snippet}
 
 <dialog bind:this={dialog} onclose={close} onkeydown={keys} aria-labelledby="steps-title">
 	<header>
-		<h3 id="steps-title">{message ? 'Тоглоомоо бэлдэнэ үү' : 'Тоглоомоо сонгоно уу'}</h3>
+		<h3 id="steps-title">{login ? 'Roblox дээр юу дарах вэ?' : message ? 'Тоглоомоо бэлдэнэ үү' : 'Тоглоомоо сонгоно уу'}</h3>
 		<button type="button" class="round" onclick={close} aria-label="Хаах">{@render icon('M18 6 6 18M6 6l12 12')}</button>
 	</header>
 	{#if message}<p class="message">{message}</p>{/if}
 
-	<div class="paths" role="group" aria-label="Танд Roblox тоглоом бий юу?">
+	{#if !login}<div class="paths" role="group" aria-label="Танд Roblox тоглоом бий юу?">
 		<button type="button" aria-pressed={path === 'select'} onclick={() => show('select', 0)}>{message ? 'Өөр тоглоом сонгох' : 'Тоглоом бий'}</button>
 		<button type="button" aria-pressed={path === 'create'} onclick={() => show('create', path === 'create' ? index : savedPlace())}>{message ? 'Тоглоомоо бэлдэх' : 'Тоглоом байхгүй'}</button>
-	</div>
+	</div>{/if}
 
 	{#key path}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -123,11 +132,13 @@
 		<button type="button" class="round is-next" disabled={last} onclick={() => go(index + 1)} aria-label="Дараагийн алхам">{@render icon('m9 18 6-6-6-6')}</button>
 	</nav>
 
+	{#if login}<p class="aside">Тоглоом байхгүй бол шууд Continue дарна. VIP цэнэглэлт, Blox Fruits-д тоглоом хэрэггүй.</p>{/if}
 	{#if path === 'select'}
-		<button type="button" class="main" onclick={toRoblox} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : 'Roblox дээр тоглоомоо сонгох'}</button>
+		<button type="button" class="main" onclick={toRoblox} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : login ? 'Roblox руу нэвтрэх' : 'Roblox дээр тоглоомоо сонгох'}</button>
 	{:else if last}
 		<button type="button" class="main" onclick={() => (message ? close() : show('select', 0))}>{message ? 'Бэлэн болсон, буцах' : 'Тоглоомоо сонгох руу'}</button>
 	{/if}
+	{#if askAdmin}<button type="button" class="help" onclick={askAdmin}>Өөрөө хийж чадахгүй байна уу? Админаар хийлгэх</button>{/if}
 	{#if error}<p class="message" role="alert">{error}</p>{/if}
 </dialog>
 
@@ -156,6 +167,8 @@
 	h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
 	.message { margin: 0; padding: 0.65rem 0.8rem; border-radius: 12px; background: var(--lp-orange-soft, #fff1e3); color: #8a4b0f; font-size: 0.86rem; font-weight: 700; line-height: 1.45; }
 
+	.aside { margin: 0; color: var(--lp-muted, #5f6f91); font-size: 0.86rem; font-weight: 600; line-height: 1.45; }
+
 	.paths { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; border-radius: 14px; background: var(--lp-blue-soft, #e8efff); }
 	.paths button { min-height: 44px; border-radius: 11px; background: none; color: var(--lp-ink, #1b2a4a); font-size: 0.92rem; font-weight: 800; }
 	.paths button[aria-pressed='true'] { background: #fff; color: var(--lp-blue-deep, #1f4fd8); box-shadow: 0 4px 12px -6px rgba(31, 79, 216, 0.5); }
@@ -181,6 +194,7 @@
 	.progress i { display: block; height: 6px; border-radius: 3px; background: var(--lp-blue-soft, #e8efff); overflow: hidden; }
 	.progress b { display: block; height: 100%; border-radius: 3px; background: var(--lp-blue, #2f6bff); transition: width 0.2s ease; }
 
+	.help { min-height: 44px; background: none; color: #194fc8; font-size: 0.9rem; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 	.main { min-height: 52px; padding: 0.7rem 1rem; border-radius: 16px; background: var(--lp-blue, #2f6bff); color: #fff; font-size: 1rem; font-weight: 900; }
 	.main:hover { background: var(--lp-blue-deep, #1f4fd8); }
 	.main:disabled { background: #b9ccff; }
