@@ -87,6 +87,12 @@
 
     <main class="admin-main" id="dashboard" tabindex="-1">
 
+    <!-- Above every view: while the bot is signed out no VIP order is paid. -->
+    <p class="notice error" id="bot-expired-alert" role="alert" hidden>
+      <span><strong>Bot-ийн Roblox нэвтрэлт (token) хүчингүй болсон.</strong>
+      VIP захиалга автоматаар хүргэгдэхгүй. <a href="#group">Шинэ token оруулах</a></span>
+    </p>
+
     <section class="admin-view" data-view="orders" aria-labelledby="view-title-orders" hidden>
       <header class="admin-heading">
         <div>
@@ -587,6 +593,10 @@
         <div class="field field-spaced">
           <label>Bot аккаунт</label>
           <p class="hint" id="bot-status">Холбогдоогүй байна.</p>
+        </div>
+        <div class="field">
+          <label>Группын Robux үлдэгдэл</label>
+          <p class="hint"><strong id="group-robux">—</strong></p>
         </div>
         <div class="field">
           <label for="bot-cookie-input">Bot-ийн .ROBLOSECURITY cookie</label>

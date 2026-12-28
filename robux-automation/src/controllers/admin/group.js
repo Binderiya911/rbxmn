@@ -200,10 +200,30 @@ module.exports = {
         }
       }
 
+      // What the group has left to pay buyers with. Read with the bot's own
+      // login, so 'denied' also says its role may not see the group's funds.
+      let groupRobux = null;
+      let groupRobuxError = null;
+      if (bot?.cookie && sessionValid !== false) {
+        const groupId = await new Promise((resolve, reject) => {
+          this.dbHelpers.getSetting('group_id', (error, row) => (error ? reject(error) : resolve(row?.value || '')));
+        });
+        if (groupId) {
+          try {
+            groupRobux = await RobloxGroup.getGroupFunds(groupId, bot.cookie);
+            if (groupRobux === null) groupRobuxError = 'unavailable';
+          } catch (error) {
+            groupRobuxError = error.response?.status === 403 ? 'denied' : 'unavailable';
+          }
+        }
+      }
+
       res.json({
         success: true,
         connected: Boolean(bot),
         sessionValid,
+        groupRobux,
+        groupRobuxError,
         username: bot?.username || null,
         robloxId: bot?.roblox_id || null,
         // Whether a challenge can be answered without a human. Never the
