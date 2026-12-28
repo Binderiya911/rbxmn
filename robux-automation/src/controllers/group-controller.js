@@ -85,7 +85,11 @@ class GroupController {
 
       // A buyer who just pressed "join" on Roblox has a pending request, not a
       // membership. It is accepted now, so the clock starts this minute.
-      const vip = await checkBuyerVip(db, user, groupId);
+      // The bot takes up their friend request in the same visit.
+      const [vip] = await Promise.all([
+        checkBuyerVip(db, user, groupId),
+        robuxSend.acceptWaitingFriend(db, user.roblox_id)
+      ]);
 
       // The URL is only handed to someone who still needs it: a buyer who is
       // not a member yet and is being asked to join.

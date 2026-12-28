@@ -201,6 +201,40 @@ async function testEnsureFriendshipAcceptsPendingRequest() {
   console.log('  ✓ a pending friend request to the bot is accepted automatically');
 }
 
+// Every visit by a signed-in customer takes up their request, once a minute,
+// and a Roblox failure never reaches the page.
+async function testVisitAcceptsWaitingFriend() {
+  const original = { get: axios.get, post: axios.post, csrf: RobloxGroup.withCsrf, error: console.error };
+  let lookups = 0;
+  const accepted = [];
+  axios.get = async (url, options) => {
+    lookups += 1;
+    if (options.params.userIds === '777') throw new Error('Roblox down');
+    return { data: { data: [{ id: Number(options.params.userIds), status: 'RequestReceived' }] } };
+  };
+  axios.post = async (url) => { accepted.push(url); return { data: {} }; };
+  RobloxGroup.withCsrf = async (cookie, send) => send('tok', {});
+  console.error = () => {};
+  const db = { getActiveSellerBot: (cb) => cb(null, { roblox_id: '9001', cookie: 'c' }) };
+  try {
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '556', 1000), 'friends');
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '556', 30000), null, 'polling does not ask again');
+    assert.equal(lookups, 1);
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '556', 62000), 'friends');
+    assert.deepEqual([...new Set(accepted)], ['https://friends.roblox.com/v1/users/556/accept-friend-request']);
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '777', 1000), null, 'a Roblox failure is swallowed');
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '9001', 1000), null, 'the bot is not its own friend');
+    assert.equal(await robuxSend.acceptWaitingFriend({ getActiveSellerBot: (cb) => cb(null, undefined) }, '558', 1000), null);
+    assert.equal(lookups, 3);
+  } finally {
+    axios.get = original.get;
+    axios.post = original.post;
+    RobloxGroup.withCsrf = original.csrf;
+    console.error = original.error;
+  }
+  console.log('  ✓ a visit accepts the customer\'s waiting friend request');
+}
+
 // Roblox's payout answer decides, not this site's order history: many buyers
 // joined the group long before the site existed.
 async function testShuurhaiFollowsRoblox() {
@@ -259,6 +293,7 @@ async function run() {
   await testFriendCheckFailureFailsClosed();
   await testNoBotRefused();
   await testEnsureFriendshipAcceptsPendingRequest();
+  await testVisitAcceptsWaitingFriend();
   await testShuurhaiFollowsRoblox();
   await testSetLimitsValidates();
   console.log('Robux Send tests passed');
