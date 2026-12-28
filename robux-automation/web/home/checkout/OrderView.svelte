@@ -27,6 +27,7 @@
 	const refund = $derived(order.status.startsWith('refund'));
 	const failed = $derived(order.status === 'payment_rejected' || order.status === 'failed');
 	const art = $derived(pendingWait ? ART.pending : done ? ART.success : failed ? ART.error : ART.waiting);
+	const moving = $derived(!done && !failed && !refund && (checkout.live || PAID.includes(order.status)));
 	const fruit = $derived(order.method === 'fruit');
 	const contactAdmin = $derived((fruit || order.method === 'robux_send') && PAID.includes(order.status));
 	const facebook = $derived(fruit ? fruitContact : checkout.contactUrl);
@@ -70,7 +71,7 @@
 </script>
 
 <div class="lp-order">
-	<div class="lp-order-head" class:is-ok={done || pendingWait} class:is-bad={failed}>
+	<div class="lp-order-head" class:is-fresh={checkout.justCompleted} class:is-ok={done || pendingWait} class:is-bad={failed}>
 		<img class="lp-order-art" src={art} alt="" width="1086" height="1448" />
 		<div>
 			<span class="lp-big">{#if fruit}<small>{order.productName}</small>{:else}{formatNumber(order.robux)} <small>Robux</small>{/if}</span>
@@ -79,10 +80,10 @@
 	</div>
 
 	{#if !refund}
-	<ol class="lp-track" aria-label="Захиалгын явц" tabindex="-1">
+	<ol class="lp-track" class:is-fresh={checkout.justCompleted} aria-label="Захиалгын явц" tabindex="-1">
 		{#each STAGES as label, index}
 			{@const n = index + 1}
-			<li class:is-done={done || n < stage} class:is-active={!done && n === stage}>
+			<li class:is-done={done || n < stage} class:is-active={!done && n === stage} class:is-next={moving && n === stage + 1}>
 				<span aria-hidden="true">{done || n < stage ? '✓' : n}</span>{pendingWait && n === 4 ? 'Pending' : label}
 			</li>
 		{/each}
@@ -90,9 +91,13 @@
 	{/if}
 
 	<div class="lp-status" class:is-ok={done || pendingWait} class:is-bad={failed} role="status" aria-live="polite">
-		<strong>{view.label}</strong>
+		<strong>{#if checkout.live}<span class="lp-spinner" aria-hidden="true"></span>{/if}{checkout.confirmingPayment ? 'Төлбөрийг шалгаж байна' : checkout.live ? 'Robux илгээж байна' : view.label}</strong>
 		<p>
-			{#if order.status === 'payment_rejected'}
+			{#if checkout.confirmingPayment}
+				Төлбөрийн хариу хүлээж байна. Дахин төлөх шаардлагагүй, энэ хуудас өөрөө шинэчлэгдэнэ.
+			{:else if checkout.live}
+				Төлбөр баталгаажлаа. Robux таны хаягт орж байна. Энэ хуудас өөрөө шинэчлэгдэнэ.
+			{:else if order.status === 'payment_rejected'}
 				{order.rejectionReason ? `Төлбөр татгалзсан: ${order.rejectionReason}.` : 'Төлбөр татгалзсан.'} Дахин төлнө үү.
 			{:else if order.status === 'awaiting_payment'}
 				QPay QR код уншуулж эсвэл банкны аппаар төлнө. Мөнгө суутгагдсан бол дахин төлөхгүйгээр төлөвөө шалгаарай.
@@ -100,6 +105,7 @@
 				{fruit && contactAdmin ? 'Таны захиалга операторт очлоо.' : view.note || ''}
 			{/if}
 		</p>
+		{#if checkout.live}<span class="lp-progress" aria-hidden="true"></span>{/if}
 	</div>
 
 	{#if pendingWait}
@@ -140,15 +146,17 @@
 			<button type="button" class="lp-link" onclick={()=>confirmId=order.id}>Буцаалт хүсэх</button>
 		{/if}
 	{/if}
-	{#if !view.terminal}
+	{#if checkout.confirmingPayment}
+		<button type="button" class="lp-link" onclick={() => (checkout.confirmingPayment = false)}>Төлбөр төлөөгүй бол энд дарна уу</button>
+	{:else if !view.terminal && !checkout.live}
 		<button class="lp-ghost lp-wide" disabled={checkout.checkingOrder} onclick={()=>checkout.refreshOrder()}>
 			{checkout.checkingOrder ? 'Шалгаж байна…' : 'Төлөв шинэчлэх'}
 		</button>
-		<small class="lp-channel">Төлөв 5 секунд тутам автоматаар шинэчлэгдэнэ.</small>
+		<small class="lp-channel">Төлөв автоматаар шинэчлэгдэнэ.</small>
 	{/if}
 	{#if checkout.statusError}<p class="lp-note is-error" role="alert">{checkout.statusError} <button type="button" class="lp-link" onclick={()=>location.reload()}>Хуудас шинэчлэх</button></p>{/if}
 	{#if checkout.orderError}<p class="lp-note is-error" role="alert">{checkout.orderError}</p>{/if}
-	{#if PAYABLE.includes(order.status) && !checkout.statusError && !checkout.paymentOpening}
+	{#if PAYABLE.includes(order.status) && !checkout.statusError && !checkout.confirmingPayment}
 		<button type="button" class="lp-cta" onclick={pay} disabled={busy}>{busy ? 'Нээж байна…' : `Төлөх · ${formatMnt(order.amountMnt)}`}</button>
 	{/if}
 	{#if error}<p class="lp-note is-error" role="alert">{error}</p>{/if}

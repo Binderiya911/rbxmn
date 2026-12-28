@@ -549,6 +549,49 @@ details.lp-self{display:block}
 
 .lp-status.is-bad strong { color: #b01e27; }
 
+/* Something is on its way: dots travel to the next step, a bar runs. */
+.lp-status strong:has(.lp-spinner) { display: flex; align-items: center; gap: 0.5rem; }
+
+.lp-track li.is-next::before {
+  background: repeating-linear-gradient(90deg, var(--lp-blue) 0 8px, var(--lp-line) 8px 16px);
+  animation: lp-travel 0.7s linear infinite;
+}
+
+@keyframes lp-travel { to { background-position: 16px 0; } }
+
+.lp-progress { position: relative; overflow: hidden; height: 5px; margin-top: 0.45rem; border-radius: 99px; background: #fff; }
+
+.lp-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: inherit;
+  background: var(--lp-blue);
+  animation: lp-run 1.3s ease-in-out infinite;
+}
+
+@keyframes lp-run { from { transform: translateX(-100%); } to { transform: translateX(265%); } }
+
+.lp-order-head.is-fresh .lp-order-art { transform-origin: bottom; animation: lp-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+
+.lp-track.is-fresh li:last-child span { animation: lp-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+
+@keyframes lp-pop { from { transform: scale(0.7); } }
+
+.lp-opening { display: grid; justify-items: center; gap: 0.6rem; padding: 3.5rem 1rem; text-align: center; }
+
+.lp-opening strong { font-size: 1.1rem; font-weight: 900; }
+
+.lp-opening p { margin: 0; color: #435370; font-size: 0.88rem; font-weight: 600; }
+
+.lp-spinner.is-large { width: 2.6rem; height: 2.6rem; border-width: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-track li.is-next::before, .lp-progress::after, .is-fresh .lp-order-art, .lp-track.is-fresh li:last-child span { animation: none; }
+  .lp-progress::after { width: 100%; opacity: 0.5; }
+}
+
 .lp-receipt { display: grid; margin: 0; }
 
 .lp-receipt > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid var(--lp-line); }

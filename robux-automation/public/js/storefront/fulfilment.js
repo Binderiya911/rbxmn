@@ -265,9 +265,12 @@ function renderGroupFields(group) {
   $('group-status-text').textContent = groupText(group);
 }
 
+// VIP is straight away and needs no admin, so nothing else is offered.
+const vipOpen = () => Boolean(state.methods?.group?.visible && state.methods.group.eligible);
+
 function renderRobuxSendFields(send) {
   const card = document.querySelector('#method-picker [data-method="robux_send"]');
-  card.hidden = !send || Boolean(send.disabled);
+  card.hidden = !send || Boolean(send.disabled) || vipOpen();
   if (card.hidden) return;
   card.classList.toggle('is-locked', !send.available);
   if (send.botProfileUrl) $('robux-send-bot-link').href = send.botProfileUrl;
@@ -337,7 +340,7 @@ export async function loadFulfillmentRoute() {
 
     state.methods = data.methods;
     document.querySelector('#method-picker [data-method="gamepass"]').hidden =
-      Boolean(data.methods.gamepass?.disabled);
+      Boolean(data.methods.gamepass?.disabled) || vipOpen();
     renderGroupFields(data.methods.group);
     renderRobuxSendFields(data.methods.robuxSend);
 
@@ -347,7 +350,7 @@ export async function loadFulfillmentRoute() {
       && !document.querySelector(`#method-picker [data-method="${current}"]`)?.hidden;
     setMethod(stillShown ? current : defaultMethod(data.methods));
 
-    if (data.methods.robuxSend?.available) checkRobuxSendFriend();
+    if (data.methods.robuxSend?.available && !vipOpen()) checkRobuxSendFriend();
   } catch {
     state.methods = null;
     document.querySelector('#method-picker [data-method="gamepass"]').hidden = false;

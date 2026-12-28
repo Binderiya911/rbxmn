@@ -103,6 +103,10 @@ const fromRow = (row: OrderRow): Order => ({
 
 const formatN = (n: number) => new Intl.NumberFormat('mn-MN').format(n);
 
+/** Paid, and the group is about to send it. */
+const SENDING = ['payment_submitted', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
+const QUICK_POLLS = 30;
+
 class Checkout {
 
   shop = $state<'robux' | 'fruit'>('robux');
@@ -124,6 +128,13 @@ class Checkout {
   private reviewedOrder: number | null = null;
   switching = $state(false);
   paymentOpening = $state(false);
+  /** On the way to the payment page: the order must not show in between. */
+  leaving = $state(false);
+  opening = $derived(this.paymentOpening || this.leaving);
+  /** Just back from the payment page, whose answer has not reached us yet. */
+  confirmingPayment = $state(false);
+  /** The order finished while the buyer was watching. */
+  justCompleted = $state(false);
   orderError = $state('');
   levelDiscount = $state(0);
   phone = $state<'unknown' | 'missing' | 'linked'>('unknown');
@@ -138,6 +149,12 @@ class Checkout {
 
   order = $state<Order | null>(null);
   pollTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Quick checks left before settling to a slower pace. */
+  private quickPolls = $state(0);
+
+  /** Something happens within seconds, so the page should look like it. */
+  live = $derived(Boolean(this.order && !this.statusError && (this.confirmingPayment
+    || (this.order.method === 'group' && SENDING.includes(this.order.status) && this.quickPolls > 0))));
 
   /** Set when «Төлөх» was refused because the buyer is not in our group. */
   private awaitingJoin = false;
@@ -206,7 +223,8 @@ class Checkout {
       reason: a && !a.pending.available ? a.pending.reason : ''
     };
 
-    return [group, pending, send];
+    // Straight away and with no admin: nothing else is worth choosing.
+    return group.available ? [group] : [group, pending, send];
   });
 
   private groupReason() {
@@ -272,7 +290,10 @@ class Checkout {
       const rows: OrderRow[] = data.gamePasses || [];
       const open = rows.find(row => String(row.id) === returned) ||
         rows.filter(row => isOpen(row.status)).sort((a,b) => b.id - a.id)[0];
-      if (open) this.showOrder(fromRow(open));
+      if (open) {
+        this.showOrder(fromRow(open));
+        if (String(open.id) === returned && open.status === 'awaiting_payment') this.confirmPayment();
+      }
     } catch {
       this.session = 'out';
     }
@@ -500,10 +521,12 @@ class Checkout {
       if (this.order?.id !== current.id || this.order.status !== current.status) return;
       this.reviewedOrder = current.id;
     }
+    this.leaving = true;
     let data;
     try {
       data = await request(`/orders/${current.id}/checkout`, jsonBody('POST', { recipientId: this.userId, confirmed: true }), 'Төлбөрийн хуудас нээж чадсангүй.');
     } catch (e) {
+      this.leaving = false;
       const body = (e as Error & { data?: { reason?: string; groupUrl?: string } }).data;
       if (body?.reason === 'group_join_required') {
         this.joinPrompt = {
@@ -515,21 +538,34 @@ class Checkout {
         return;
       }
       this.reviewedOrder = null;
+      this.orderError = (e as Error).message;
       throw e;
     }
     this.reviewedOrder = null;
     this.joinPrompt = null;
     const link = String(data.followUpLink || '');
     if (!/^https:\/\//i.test(link)) {
-      throw new Error('Төлбөрийн хуудас нээж чадсангүй.');
+      this.leaving = false;
+      this.orderError = 'Төлбөрийн хуудас нээж чадсангүй.';
+      throw new Error(this.orderError);
     }
     rememberCheckout(current.id);
     window.location.assign(link);
+    // Still here after a while: the page never opened. Give the order back.
+    setTimeout(() => { this.leaving = false; }, 15000);
   }
 
   showOrder(order: Order) {
     this.order = order;
+    this.justCompleted = false;
+    this.quickPolls = QUICK_POLLS;
     this.poll();
+  }
+
+  private confirmPayment() {
+    this.confirmingPayment = true;
+    // They may have come back without paying; then the pay button returns.
+    setTimeout(() => { this.confirmingPayment = false; }, 20000);
   }
 
   async requestRefund(order: Order) {
@@ -556,7 +592,12 @@ class Checkout {
       if (this.order?.id === order.id && this.order.status === order.status) {
         this.order = fromRow(row);
         this.statusError = '';
-        if (row.status !== order.status) this.orderError = '';
+        if (row.status !== order.status) {
+          this.orderError = '';
+          this.confirmingPayment = false;
+          this.quickPolls = QUICK_POLLS;
+          this.justCompleted = row.status === 'completed';
+        }
       }
     } catch {
       this.statusError = 'Төлөв шинэчлэгдсэнгүй. Мөнгө суутгагдсан бол дахин төлөхгүйгээр төлөвөө шалгана уу.';
@@ -567,12 +608,16 @@ class Checkout {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     if (!this.order || statusView(this.order.status).terminal) return;
     this.pollTimer = setTimeout(async () => {
-      if (!document.hidden) await this.refreshOrder();
+      if (!document.hidden) {
+        await this.refreshOrder();
+        if (this.quickPolls > 0) this.quickPolls -= 1;
+      }
       this.poll();
-    }, 5000);
+    }, this.live ? 2000 : 5000);
   }
 
   startOver() {
+    this.confirmingPayment = this.justCompleted = false;
     this.reviewedOrder = null;
     this.orderError = this.statusError = '';
     this.access = null;

@@ -18,7 +18,7 @@
 	const back = () => document.getElementById('checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 </script>
 
-{#if offscreen && checkout.selected && !checkout.order}
+{#if offscreen && checkout.selected && !checkout.order && !checkout.opening}
 	<div class="lp-sticky" role="region" aria-label="Сонгосон хэмжээ">
 		<span>
 			<strong>{formatNumber(checkout.selected.robuxAmount)} Robux</strong>
