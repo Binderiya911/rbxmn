@@ -4,7 +4,8 @@ const bonum = require('../services/bonum');
 const orders = require('../services/orders');
 const { applyConfirmedPayment } = require('../services/payments');
 const { attemptGroupDelivery, admitUserJoinRequest } = require('../services/group-delivery');
-const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
+const { checkPurchaseUnlock } = require('../services/group-eligibility');
+const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const { contactUrl } = require('../services/manual-route');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
@@ -64,9 +65,14 @@ class PaymentController {
       // A join request sent a moment ago is accepted here, so "join, come
       // back, press pay" works on the first try.
       await admitUserJoinRequest(this.dbHelpers, user, groupId);
-      const eligibility = await checkEligibility(this.dbHelpers, user, groupId);
+      const eligibility = await checkVip(this.dbHelpers, user, groupId);
       if (!eligibility.isMember) {
         return { joinRequired: true, groupUrl: `https://www.roblox.com/communities/${groupId}` };
+      }
+
+      // Roblox would refuse this payout, so do not take the money for it.
+      if (order.delivery_method === 'group' && eligibility.status === 'ineligible') {
+        return { payoutRestricted: true };
       }
 
       if (order.delivery_method !== 'group' && eligibility.eligible) {
@@ -175,6 +181,14 @@ class PaymentController {
           error: 'Төлбөр төлөхийн өмнө манай Roblox группд нэгдэнэ үү.',
           reason: 'group_join_required',
           groupUrl: gate.groupUrl
+        });
+      }
+
+      if (gate.payoutRestricted) {
+        return res.status(409).json({
+          success: false,
+          error: VIP_INELIGIBLE_MESSAGE,
+          reason: 'payout_restricted'
         });
       }
 

@@ -5,6 +5,7 @@
 	import { slide } from 'svelte/transition';
 	import FruitShop from './checkout/FruitShop.svelte';
 	import { formatMnt } from '../../public/js/common/format.js';
+	import { vipView } from '../../public/js/common/vip.js';
 	import { checkout } from './checkout/store.svelte';
 	import AmountGrid from './checkout/AmountGrid.svelte';
 	import MethodList from './checkout/MethodList.svelte';
@@ -20,6 +21,7 @@
 	const robux = $derived(checkout.selected ? checkout.selected.robuxAmount + checkout.bonusFor(checkout.selected) : 0);
 	const chosen = $derived(checkout.methods.find((m) => m.id === checkout.method));
 	const group = $derived(checkout.access?.group);
+	const vip = $derived(checkout.vip ? vipView(checkout.vip) : null);
 	const days = $derived(group?.requiredDays ?? 14);
 	const canPay = $derived(Boolean(checkout.selected && chosen?.available && (checkout.fruit || checkout.accessState === 'ready')
 		&& checkout.session === 'in' && checkout.phone === 'linked'
@@ -92,17 +94,24 @@
 			{#if !checkout.selected || !checkout.method}
 				<div class="pending-time"><b>5 хоног</b><span><strong>Pending Robux</strong> · Game Pass зарагдсанаас хойш ойролцоогоор 5 хоногийн дараа ашиглана.</span></div>
 			{/if}
-			<div class="vip-time"><b>VIP {group?.unlocked ? '✓' : days + ' хоног'}</b><span>
-				{#if group?.unlocked}
-					<strong>VIP эрх нээлттэй.</strong> Админд бичихгүйгээр шууд цэнэглэнэ.
-				{:else if group?.enabled === false}
+			<div class="vip-time" class:is-open={vip?.tone === 'open'} class:is-blocked={vip?.tone === 'blocked'}>
+				<b>{vip?.badge ?? `VIP ${days} хоног`}</b><span>
+				{#if group?.enabled === false}
 					VIP цэнэглэлт одоогоор идэвхгүй байна.
+				{:else if checkout.vipState === 'checking' && !vip}
+					Таны VIP эрхийг шалгаж байна…
+				{:else if vip}
+					<strong>{vip.title}</strong> {vip.text}
+					{#if checkout.vip?.status === 'not_member' && checkout.vip.groupUrl}
+						<button type="button" class="lp-link" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
+					{/if}
+					{#if checkout.vip?.status === 'not_member' || checkout.vip?.status === 'unknown'}
+						<button type="button" class="lp-link" disabled={checkout.vipState === 'checking'} onclick={() => checkout.loadVip()}>{checkout.vipState === 'checking' ? 'Шалгаж байна…' : 'Дахин шалгах'}</button>
+					{/if}
 				{:else}
 					<strong>Админы оролцоогүй шууд цэнэглэлт.</strong> Анхны цэнэглэлт дууссанаас хойш {days} хоног өнгөрч, группт {days} хоног гишүүн байхад нээгдэнэ.
-					{#if group && group.membershipKnown !== false && group.member && (!group.newUser || group.hasPurchase)}
-						<strong class="vip-left">VIP хүртэл {Math.max(group.newUser ? group.purchaseDaysRemaining : 0, group.daysRemaining)} хоног үлдлээ.</strong>
-					{:else if group?.membershipKnown === false}
-						Группийн төлөв тодорхойгүй байна.
+					{#if checkout.vipState === 'error'}
+						<button type="button" class="lp-link" onclick={() => checkout.loadVip()}>Таны эрхийг шалгаж чадсангүй. Дахин шалгах</button>
 					{/if}
 				{/if}
 			</span></div>

@@ -14,6 +14,7 @@
 // server re-checks everything when the order is placed; this file only
 // decides what the page shows.
 
+import { vipView } from '../common/vip.js';
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatNumber } from '../common/format.js';
@@ -48,6 +49,11 @@ function selectedPackageRobux() {
   return pkg ? Number(pkg.robuxAmount) : 0;
 }
 
+function groupText(group) {
+  const view = vipView(group || { status: 'unknown' });
+  return `${view.title} ${view.text}`;
+}
+
 // Why the order cannot be placed right now, or null when it can. Kept as a
 // message rather than a boolean because the button stays clickable.
 export function orderBlockedReason() {
@@ -55,11 +61,8 @@ export function orderBlockedReason() {
 
   if (state.method === 'group') {
     const group = state.methods?.group;
-    if (group?.newUser) return newUserGroupText(group);
     if (!group?.eligible) {
-      return group?.isMember
-        ? `Шууд цэнэглэлт ${group.daysRemaining} хоногийн дараа нээгдэнэ. Одоохондоо өөр аргаар захиална уу.`
-        : 'Шууд цэнэглэлт ашиглахын тулд эхлээд манай группд нэгдэнэ үү.';
+      return groupText(group);
     }
     return null;
   }
@@ -244,15 +247,6 @@ function renderSupportLinks(url) {
   });
 }
 
-// Шууд is closed to new accounts: it opens 14 days after this account's first
-// delivered order on our site.
-function newUserGroupText(group) {
-  const days = group.requiredDays || 14;
-  return group.hasPurchase
-    ? `VIP · Анхны цэнэглэлтийн хугацаанаас ${group.purchaseDaysRemaining} хоног үлдлээ. Группт ${days} хоног гишүүн байх шаардлагатай.`
-    : `VIP · Анхны цэнэглэлт дууссанаас хойш ${days} хоног өнгөрч, группт ${days} хоног гишүүн байхад нээгдэнэ.`;
-}
-
 // Шууд: the countdown, or the join link for someone not yet in the group.
 function renderGroupFields(group) {
   const card = document.querySelector('#method-picker [data-method="group"]');
@@ -263,26 +257,12 @@ function renderGroupFields(group) {
   card.classList.toggle('is-locked', !group.eligible);
   card.setAttribute('aria-disabled', String(!group.eligible));
   const join = $('group-join-link');
-  join.hidden = Boolean(group.newUser) || Boolean(group.isMember) || !group.groupUrl;
+  join.hidden = group.isMember !== false || !group.groupUrl;
   if (group.groupUrl) join.href = group.groupUrl;
 
-  if (group.newUser) {
-    note.textContent = group.hasPurchase
-      ? `🔒 ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ`
-      : '🔒 Анхны цэнэглэлтээс хойш 14 хоног';
-    $('group-status-text').textContent = newUserGroupText(group);
-  } else if (group.eligible) {
-    note.textContent = 'Админы оролцоогүй шууд орно';
-    $('group-status-text').textContent = 'Таны аккаунт бэлэн. Төлбөр баталгаажмагц Robux шууд орно.';
-  } else if (group.isMember) {
-    note.textContent = `🔒 ${group.daysRemaining} хоног үлдсэн`;
-    $('group-status-text').textContent =
-      `Roblox-ын дүрмээр группд ${group.requiredDays} хоног болсны дараа нээгдэнэ. Үлдсэн: ${group.daysRemaining} хоног.`;
-  } else {
-    note.textContent = '🔒 Группд нэгдэх шаардлагатай';
-    $('group-status-text').textContent =
-      `Манай группд нэгдээд ${group.requiredDays || 14} хоногийн дараа Шууд цэнэглэлт нээгдэнэ.`;
-  }
+  const view = vipView(group);
+  note.textContent = group.eligible ? 'Админы оролцоогүй шууд орно' : `🔒 ${view.title}`;
+  $('group-status-text').textContent = groupText(group);
 }
 
 function renderRobuxSendFields(send) {
@@ -381,7 +361,7 @@ export function initFulfilment() {
     if (!card || card.hidden) return;
     // Greyed out for new accounts: not pickable, just says why.
     if (card.dataset.method === 'group' && state.methods?.group?.newUser) {
-      showResult($('create-result'), newUserGroupText(state.methods.group), true);
+      showResult($('create-result'), groupText(state.methods.group), true);
       return;
     }
     setMethod(card.dataset.method);

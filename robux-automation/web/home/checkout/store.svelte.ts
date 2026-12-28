@@ -25,6 +25,18 @@ export type MethodView = {
   reason: string;
 };
 
+/** Where this buyer's VIP stands; worded by public/js/common/vip.js. */
+export type Vip = {
+  status: 'not_member' | 'waiting' | 'ready' | 'ineligible' | 'unknown';
+  eligible: boolean;
+  isMember: boolean;
+  requiredDays: number;
+  membershipUnlocksAt: string | null;
+  unlocksAt: string | null;
+  estimated: boolean;
+  groupUrl: string | null;
+};
+
 /** What the server says this buyer can use. */
 export type Access = {
   group: {
@@ -116,6 +128,8 @@ class Checkout {
   levelDiscount = $state(0);
   phone = $state<'unknown' | 'missing' | 'linked'>('unknown');
 
+  vip = $state<Vip | null>(null);
+  vipState = $state<'idle' | 'checking' | 'ready' | 'error'>('idle');
   access = $state<Access | null>(null);
   accessState = $state<'idle' | 'checking' | 'ready' | 'error'>('idle');
   method = $state<MethodId | null>(null);
@@ -159,7 +173,7 @@ class Checkout {
       eta: 'Төлбөр баталгаажмагц шууд',
       detail: 'Админд бичих шаардлагагүй. Группээр автоматаар орно.',
       available: Boolean(a?.group.unlocked),
-      reason: 'VIP эрх нээгдээгүй байна.'
+      reason: this.vip?.status === 'ineligible' ? 'Таны аккаунтад VIP боломжгүй.' : 'VIP эрх нээгдээгүй байна.'
     };
 
     const send: MethodView = {
@@ -243,6 +257,7 @@ class Checkout {
       this.username = data.user?.username || '';
       this.userId = String(data.user.id);
       this.levelDiscount = Number(data.level?.discountPercent) || 0;
+      this.loadVip();
       const returned = takeCheckout();
       const rows: OrderRow[] = data.gamePasses || [];
       const open = rows.find(row => String(row.id) === returned) ||
@@ -298,6 +313,19 @@ class Checkout {
     this.methodPinned = true;
   }
 
+  /** Where VIP stands, asked as soon as the buyer is signed in. Moves no Robux. */
+  async loadVip() {
+    if (this.vipState === 'checking') return;
+    this.vipState = 'checking';
+    try {
+      this.vip = await request('/group/membership');
+      this.vipState = 'ready';
+    } catch (e) {
+      this.vip = null;
+      this.vipState = (e as Error & { data?: { reason?: string } }).data?.reason === 'group_not_configured' ? 'idle' : 'error';
+    }
+  }
+
   /** The automatic check: group membership, Robux Send room, pending route. */
   async checkAccess() {
     if (this.accessState === 'checking') return;
@@ -317,19 +345,22 @@ class Checkout {
 
   private async realAccess(): Promise<Access> {
     const {methods: m} = await request('/order/eligibility');
-    const membership = m.group?.newUser ? await request('/group/membership').catch(() => null) : null;
+    if (m.group?.visible && !m.group.error) {
+      this.vip = m.group;
+      this.vipState = 'ready';
+    }
     const send = m?.robuxSend;
     // Checking friendship can accept a Roblox request. Only do it for the selected route.
     const sendFriend = null;
     return {
       group: {
         enabled: Boolean(m.group?.visible),
-        membershipKnown: typeof (m.group?.isMember ?? membership?.isMember) === 'boolean',
+        membershipKnown: typeof m.group?.isMember === 'boolean',
         unlocked: Boolean(m?.group?.visible && m.group.eligible),
-        member: Boolean(m?.group?.isMember ?? membership?.isMember),
-        daysRemaining: Number(m?.group?.daysRemaining ?? membership?.daysRemaining ?? 14),
-        requiredDays: Number(m?.group?.requiredDays ?? membership?.requiredDays ?? 14),
-        groupUrl: m?.group?.groupUrl || membership?.groupUrl || null,
+        member: Boolean(m?.group?.isMember),
+        daysRemaining: Number(m?.group?.daysRemaining ?? 14),
+        requiredDays: Number(m?.group?.requiredDays ?? 14),
+        groupUrl: m?.group?.groupUrl || null,
         newUser: Boolean(m?.group?.newUser),
         hasPurchase: Boolean(m?.group?.hasPurchase),
         purchaseDaysRemaining: Number(m?.group?.purchaseDaysRemaining ?? 14)
@@ -355,7 +386,7 @@ class Checkout {
   }
 
   joinGroup() {
-    const url = this.joinPrompt?.groupUrl || this.access?.group.groupUrl;
+    const url = this.joinPrompt?.groupUrl || this.vip?.groupUrl || this.access?.group.groupUrl;
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   }
 
@@ -515,6 +546,8 @@ class Checkout {
     this.fruitId = '';
     this.method = null;
     this.methodPinned = false;
+    // A finished order may just have started the VIP clock.
+    if (this.session === 'in') this.loadVip();
   }
 }
 
