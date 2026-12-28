@@ -95,7 +95,7 @@
 			{#if order.status === 'payment_rejected'}
 				{order.rejectionReason ? `Төлбөр татгалзсан: ${order.rejectionReason}.` : 'Төлбөр татгалзсан.'} Дахин төлнө үү.
 			{:else if order.status === 'awaiting_payment'}
-				QPay QR код уншуулж эсвэл банкны апп-аар төлнө. Мөнгө суутгагдсан бол дахин төлөхгүйгээр төлөвөө шалгаарай.
+				QPay QR код уншуулж, банкны апп эсвэл картаар төлнө. Мөнгө суутгагдсан бол дахин төлөхгүйгээр төлөвөө шалгаарай.
 			{:else}
 				{fruit && contactAdmin ? 'Таны захиалга операторт очлоо.' : view.note || ''}
 			{/if}
