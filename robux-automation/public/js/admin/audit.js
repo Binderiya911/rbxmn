@@ -39,6 +39,7 @@ const ACTION_LABELS = {
   'bot.account_updated': 'Bot аккаунт солигдсон',
   'bot.account_removed': 'Bot аккаунт салгасан',
   'bot.two_factor_updated': 'Bot 2FA тохиргоо солигдсон',
+  'bot.test_purchase': 'Bot-оор Game Pass туршиж авсан',
   'bot.two_factor_solved': 'Bot 2FA challenge давсан'
 };
 

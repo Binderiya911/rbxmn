@@ -107,11 +107,13 @@ export function statusView(status, method, completedAt, requestedAt) {
     return {...view, note: 'Аккаунтын асуудлаас болж Robux Send-ээр хүргэх боломжгүй болсныг баталгаажуулсан. Төлбөрийг 24 цагийн дотор буцаана.' +
       (deadline ? ' Хугацаа — ' + deadline + ' (УБ).' : '')};
   }
+  if (method === 'manual' && ['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
+    return {...view, label:'Админы тохируулгыг хүлээж байна', note:'Төлбөр баталгаажлаа. Захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. Дарааллаас хамаарч хариу өгөхөд хэдэн цаг болно.'};
   if (method === 'group' && status === 'completed')
     return {...view, note:'VIP цэнэглэлт амжилттай хүрсэн тул төлбөр буцаахгүй.'};
   if (method !== 'gamepass') return view;
   if (status === 'fulfillment_processing') return {...view, note:
-    'Оператор хүргэлтийг эхлүүлсэн. Гүйлгээний хариу гартал түр хүлээнэ үү.'};
+    'Манай bot таны Game Pass-ийг авч байна. Гүйлгээний хариу гартал түр хүлээнэ үү.'};
   if (status === 'completed') {
     const estimated = completedAt ? Date.parse(completedAt) + 5 * 86400000 : NaN;
     const date = Number.isFinite(estimated)
@@ -124,7 +126,7 @@ export function statusView(status, method, completedAt, requestedAt) {
   }
   if (['payment_approved','fulfillment_pending'].includes(status)) {
     return { ...view, label: 'Game Pass худалдан авахыг хүлээж байна',
-      note: 'Төлбөр баталгаажлаа. Game Pass зарагдсаны дараа Roblox дээр 5 орчим хоног хүлээнэ.' };
+      note: 'Төлбөр баталгаажлаа. Bot авч чадаагүй бол админ үргэлжлүүлнэ. Game Pass зарагдсаны дараа Roblox дээр 5 орчим хоног хүлээнэ.' };
   }
   return view;
 }

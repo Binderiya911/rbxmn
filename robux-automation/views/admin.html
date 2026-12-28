@@ -628,6 +628,29 @@
         </div>
         <p id="bot-2fa-result" class="notice" role="status" aria-live="polite" hidden></p>
       </section>
+      <section class="panel admin-card" id="bot-pass-panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="h3">Bot-оор Game Pass турших</h2>
+            <p>Bot энэ Game Pass-ийг харж, авч чадах эсэхийг шалгана. Шалгах нь Robux зарцуулахгүй.</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="bot-pass-id">Game Pass ID</label>
+          <input id="bot-pass-id" type="text" inputmode="numeric" placeholder="Жишээ: 2134281379">
+        </div>
+        <div class="field">
+          <label for="bot-pass-universe">Тоглоомын Universe ID (заавал биш)</label>
+          <input id="bot-pass-universe" type="text" inputmode="numeric" placeholder="Bot тоглоом руу орж чадах эсэхийг шалгана">
+        </div>
+        <div class="action-buttons">
+          <button class="btn" id="bot-pass-check" type="button">Шалгах</button>
+          <button class="btn" id="bot-pass-friend" type="button" hidden>Найзын хүсэлтийг зөвшөөрөх</button>
+          <button class="btn btn-primary" id="bot-pass-buy" type="button" hidden>Bot-оор авах</button>
+        </div>
+        <ul class="hint" id="bot-pass-facts" hidden></ul>
+        <p id="bot-pass-result" class="notice" role="status" aria-live="polite" hidden></p>
+      </section>
       <section class="panel admin-card">
         <div class="panel-head">
           <div>

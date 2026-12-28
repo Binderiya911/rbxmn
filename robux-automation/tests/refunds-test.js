@@ -75,24 +75,34 @@ async function test() {
     assert.ok(!canRequestRefund('fulfillment_pending','group','RBX-123'));
     assert.ok(canRequestRefund('fulfillment_pending','gamepass','RBX-123'));
     // Even a late inventory update after a successful purchase must keep
-    // the delivery lock. A timeout is equally ambiguous.
+    // the delivery lock. A timeout is equally ambiguous. Only an outright "no"
+    // from Roblox, which charges nothing, puts the order back in the queue.
     const admin = require('../src/controllers/admin/orders');
-    for (const timeout of [false,true]) {
+    const RobloxGroup = require('../src/services/roblox-group');
+    await query("UPDATE users SET roblox_id='555' WHERE id=$1",[buyer]);
+    RobloxGroup.getAuthenticatedBotUser = async () => ({robloxId:'1'});
+    RobloxGroup.botOwnsGamePass = async () => false;
+    const bot = {cookie:'c',roblox_id:'1'};
+    const outcomes = [
+      [async () => ({purchased:true}), 502, 'fulfillment_processing'],
+      [async () => { throw new Error('timeout'); }, 502, 'fulfillment_processing'],
+      [async () => { throw Object.assign(new Error('500'),{response:{status:500}}); }, 502, 'fulfillment_processing'],
+      [async () => { throw Object.assign(new Error('no'),{code:'PURCHASE_REFUSED'}); }, 409, 'fulfillment_pending']
+    ];
+    for (const [buy, answer, left] of outcomes) {
       const locked = await fixture();
+      await query("UPDATE game_passes SET roblox_gamepass_id='77', listed_price=572 WHERE id=$1",[locked]);
+      RobloxGroup.buyGamePass = buy;
       const fake = {
-        dbHelpers,
-        verifyBotOwnsPass: async () => ({owned:false}),
-        purchaseGamePassForOrder: async () => {
-          if (timeout) throw new Error('timeout');
-          return {purchased:true};
-        }
+        dbHelpers: {...dbHelpers, getActiveSellerBot:(cb)=>cb(null,bot)},
+        RobloxAuth: {getGamePassProductInfo: async () => ({productId:9,priceInRobux:572,sellerId:555,isForSale:true})}
       };
       let status;
       await admin.markOrderPurchased.call(fake,{params:{id:locked}},
         {status(code){status=code;return this;},json(){}});
-      assert.equal(status,502);
-      assert.equal((await orders.getOrder(dbHelpers,locked)).status,'fulfillment_processing');
-      assert.equal(await orders.claimForFulfillment(dbHelpers,locked),false);
+      assert.equal(status,answer);
+      assert.equal((await orders.getOrder(dbHelpers,locked)).status,left);
+      if (left === 'fulfillment_processing') assert.equal(await orders.claimForFulfillment(dbHelpers,locked),false);
     }
     const race = await fixture();
     const [code, claimed] = await Promise.all([post(race),orders.claimForFulfillment(dbHelpers,race)]);

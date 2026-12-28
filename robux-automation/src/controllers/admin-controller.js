@@ -17,6 +17,7 @@ const { createCatalogCache } = require('../services/catalog-cache');
 const authHandlers = require('./admin/auth');
 const storefrontHandlers = require('./admin/storefront');
 const groupHandlers = require('./admin/group');
+const botPassHandlers = require('./admin/bot-pass');
 const orderHandlers = require('./admin/orders');
 const catalogHandlers = require('./admin/catalog');
 const supportHandlers = require('./admin/support');
@@ -27,6 +28,7 @@ const MIXINS = [
   adminAccountHandlers,
   storefrontHandlers,
   groupHandlers,
+  botPassHandlers,
   orderHandlers,
   catalogHandlers,
   supportHandlers

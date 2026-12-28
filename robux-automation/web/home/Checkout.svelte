@@ -144,7 +144,7 @@
 				</div>
 				{#if checkout.gateway}
 					<button type="button" class="lp-cta" disabled={busy || checkout.switching || !canPay} onclick={pay}>
-						{busy ? 'Түр хүлээнэ үү…' : 'Үргэлжлүүлэх'}
+						{checkout.preparing ? 'Game Pass бэлдэж, шалгаж байна…' : busy ? 'Түр хүлээнэ үү…' : 'Үргэлжлүүлэх'}
 					</button>
 					<small class="lp-channel">{checkout.wire ? 'QPay · QR код · Банкны апп — Wire' : 'QPay · Банкны апп · Карт — Bonum'}</small>
 				{:else}

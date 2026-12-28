@@ -1,5 +1,7 @@
 // The Roblox group Robux are paid out from, and the bot that operates it.
 
+const { requireOwner } = require('../../middleware/admin-auth');
+
 module.exports = function registerAdminGroupRoutes(app, { adminController }, { requireAdminAuth }) {
   app.get('/admin/group', requireAdminAuth, adminController.getGroupSettings.bind(adminController));
   app.put('/admin/group', requireAdminAuth, adminController.updateGroupSettings.bind(adminController));
@@ -30,4 +32,9 @@ module.exports = function registerAdminGroupRoutes(app, { adminController }, { r
   // account is already connected. Write-only for the same reason as the
   // cookie: the dashboard is told whether one exists, never what it is.
   app.put('/admin/bot/two-factor', requireAdminAuth, adminController.updateBotTwoFactor.bind(adminController));
+
+  // Trying a game pass out as the bot. Owner only: the last one spends Robux.
+  app.get('/admin/bot/pass/:passId', requireOwner, adminController.checkBotPass.bind(adminController));
+  app.post('/admin/bot/friend', requireOwner, adminController.acceptBotFriend.bind(adminController));
+  app.post('/admin/bot/pass/:passId/buy', requireOwner, adminController.buyBotPass.bind(adminController));
 };

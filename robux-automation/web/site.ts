@@ -3,6 +3,7 @@
 // behaviour (sign-in sheet, live figures); this only dresses it.
 import './site/site.css';
 import { mount } from 'svelte';
+import LoginGuide from './shared/LoginGuide.svelte';
 import DotGrid from './lib/svelte-bits/DotGrid.svelte';
 
 const dots = document.getElementById('dots');
@@ -12,3 +13,4 @@ if (dots) {
     props: { dotSize: 3, gap: 26, baseColor: '#c9d8fb', activeColor: '#2f6bff', proximity: 120, shockRadius: 220, shockStrength: 3, glow: 0.2 }
   });
 }
+mount(LoginGuide, { target: document.body });

@@ -20,6 +20,8 @@ module.exports = function registerOrderRoutes(app, controllers) {
   // is decided by /order/eligibility, and re-checked server-side here.
   app.post('/create-fruit-order', writeLimiter, requireAuth, sameRecipient, gamepassController.createFruitOrder.bind(gamepassController));
   app.post('/create-gamepass', writeLimiter, requireAuth, sameRecipient, gamepassController.createGamePass.bind(gamepassController));
+  // The pass is made and shown to the bot before the payment window opens.
+  app.post('/gamepass/prepare', writeLimiter, requireAuth, noStore, sameRecipient, gamepassController.prepareGamePass.bind(gamepassController));
   // Is the buyer's experience public and rated high enough to carry a pass?
   // Read-only and per-session, but each call reaches Roblox, so it is limited.
   // publicDataLimiter rather than writeLimiter: that bucket is shared with
@@ -28,9 +30,7 @@ module.exports = function registerOrderRoutes(app, controllers) {
   // EXPERIMENT: flip the buyer's rated experience to Public via universe:write.
   app.post('/gamepass/make-public', writeLimiter, requireAuth, gamepassController.makeExperiencePublic.bind(gamepassController));
   app.post('/create-group-order', writeLimiter, requireAuth, sameRecipient, gamepassController.createGroupOrder.bind(gamepassController));
-  // Legacy: delivered by hand after the buyer messages us on Messenger. The
-  // storefront no longer offers it (Messenger is now the help link), but the
-  // endpoint stays so nothing that still calls it breaks.
+  // "Pay now, an admin sets it up": for a buyer whose game or pass is not ready.
   app.post('/create-manual-order', writeLimiter, requireAuth, sameRecipient, gamepassController.createManualOrder.bind(gamepassController));
   // Robux Send: the bot sends Robux to a buyer who has friended it.
   app.post('/create-robux-send-order', writeLimiter, requireAuth, sameRecipient, gamepassController.createRobuxSendOrder.bind(gamepassController));

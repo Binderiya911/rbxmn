@@ -15,7 +15,8 @@ export const RETURN_PATH = '/#checkout';
 export type Package = NonNullable<ReturnType<typeof quoteRobux>>;
 export type LiveEvent = { name: string; bonusPercent: number; endsAt: string };
 
-export type MethodId = 'fruit' | 'group' | 'robux_send' | 'gamepass';
+/** 'manual' is never picked from the list: it is "pay now, an admin sets it up". */
+export type MethodId = 'fruit' | 'group' | 'robux_send' | 'gamepass' | 'manual';
 
 export type MethodView = {
   id: MethodId;
@@ -87,7 +88,7 @@ type OrderRow = {
   rejection_reason?: string | null;
 };
 
-const asMethod = (value: string): MethodId => (value === 'fruit' || value === 'group' || value === 'robux_send' ? value : 'gamepass');
+const asMethod = (value: string): MethodId => ((['fruit', 'group', 'robux_send', 'manual'] as string[]).includes(value) ? value as MethodId : 'gamepass');
 
 const fromRow = (row: OrderRow): Order => ({
   id: row.id,
@@ -101,6 +102,18 @@ const fromRow = (row: OrderRow): Order => ({
   completedAt: row.completed_at,
   refundRequestedAt: row.refund_requested_at,
   rejectionReason: row.rejection_reason
+});
+
+/** The order as the create endpoints answer it. */
+const fromCreated = (created: any, method: MethodId): Order => ({
+  id: created.orderId,
+  reference: created.paymentReference,
+  productName: created.productName,
+  amountMnt: Number(created.amountMnt),
+  status: created.status || 'awaiting_payment',
+  method: asMethod(created.deliveryMethod || method),
+  robux: Number(created.deliveredRobux || created.requestedRobux),
+  bonusPercent: Number(created.bonusPercent) || 0
 });
 
 const formatN = (n: number) => new Intl.NumberFormat('mn-MN').format(n);
@@ -128,6 +141,8 @@ class Checkout {
   paymentOpening = $state(false);
   /** On the way to the payment page: the order must not show in between. */
   leaving = $state(false);
+  /** The pass is being made and shown to the bot, before anything is paid. */
+  preparing = $state(false);
   opening = $derived(this.paymentOpening || this.leaving);
   /** Just back from the payment page, whose answer has not reached us yet. */
   confirmingPayment = $state(false);
@@ -162,7 +177,7 @@ class Checkout {
   private stopJoinWatch: (() => void) | null = null;
   joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
   /** What the pending route still needs from the buyer's own game. */
-  gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; message: string } | null>(null);
+  gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; message: string } | { kind: 'admin'; failed: boolean } | null>(null);
   /** Our Facebook page, for admin-delivered orders once paid. */
   contactUrl = $state<string | null>(null);
 
@@ -502,10 +517,11 @@ class Checkout {
     } finally { this.switching = false; }
   }
 
-  async signIn() {
+  /** False when they closed the login guide and stayed. */
+  async signIn(guided = false) {
     if (this.fruit) rememberIntent({kind:'fruit', fruitId:this.fruit.id});
     else if (this.selected) rememberIntent({kind:'quantity', value:this.selected.robuxAmount, method:this.methodPinned ? this.method : null});
-    await signInHere(RETURN_PATH);
+    return signInHere(RETURN_PATH, { guided });
   }
 
   async linkPhone(phoneNumber: string) {
@@ -518,51 +534,77 @@ class Checkout {
   // Pay and track
   // ------------------------------------------------------------------
 
-  async review(method: MethodId, robux: number, amountMnt: number, productName?:string) {
-    return confirmTopup({ username: this.username, method, robux, amountMnt, productName,
+  async review(method: MethodId, robux: number, amountMnt: number, productName?:string, informed = false) {
+    return confirmTopup({ username: this.username, method, robux, amountMnt, productName, informed,
       firstTopup: this.vip ? !this.vip.hasPurchase : undefined,
       switchAccount: () => this.switchAccount() });
   }
 
-  async pay() {
-    const pkg = this.selected, method = this.method;
+  /** They could not get the game or pass ready: pay now, an admin does it. */
+  async payAdminSetup() {
+    await this.pay(true);
+  }
+
+  /**
+   * Makes the game pass and has the bot look at it, so the payment window only
+   * opens for a pass that can really be bought. False when it opened something
+   * else instead: the game steps, the admin offer, or an order already waiting.
+   */
+  private async passReady(pkg: Package) {
+    this.preparing = true;
+    try {
+      const made = await request('/gamepass/prepare', jsonBody('POST', {
+        robuxAmount: pkg.robuxAmount, recipientId: this.userId, universeId: this.universeId
+      }), 'Game Pass бэлдэж чадсангүй. Дахин оролдоно уу.');
+      if (!made.orderId) return true;
+      this.showOrder(fromCreated(made, 'gamepass'));
+      return false;
+    } catch (e) {
+      if (!this.explain(e as Error)) throw e;
+      return false;
+    } finally { this.preparing = false; }
+  }
+
+  /** Opens whatever helps with a refused game pass. False if nothing does. */
+  private explain(error: Error & { data?: { reason?: string } }) {
+    const reason = error.data?.reason || '';
+    if (reason === 'experience_not_ready') this.gamePrompt = { kind: 'setup', message: error.message };
+    else if (reason === 'no_authorized_universe') this.gamePrompt = { kind: 'select' };
+    else if (['bot_cannot_see', 'pass_failed'].includes(reason) && this.contactUrl) this.gamePrompt = { kind: 'admin', failed: true };
+    else return false;
+    return true;
+  }
+
+  async pay(adminSetup = false) {
+    const pkg = this.selected, picked = this.method;
+    const method: MethodId | null = adminSetup ? 'manual' : picked;
     const fruit = this.fruit;
-    if (!pkg || !method || this.order || this.paymentOpening || (method === 'fruit') !== Boolean(fruit)) return;
+    if (!pkg || !method || this.order || this.paymentOpening || this.preparing || (method === 'fruit') !== Boolean(fruit)) return;
     if (!fruit && (!this.access || this.accessState !== 'ready')) return;
-    if (this.needsGame) {
+    if (!adminSetup && this.needsGame) {
       this.gamePrompt = { kind: 'select' };
       return;
     }
+    if (method === 'gamepass' && !await this.passReady(pkg)) return;
     const robux = fruit ? 0 : pkg.robuxAmount + this.bonusFor(pkg);
     const price = this.priceFor(pkg);
-    if (!await this.review(method, robux, price, fruit?.title)) return;
-    if (fruit !== this.fruit || method !== this.method || this.selected !== pkg || price !== this.priceFor(pkg)) return;
+    if (!await this.review(method, robux, price, fruit?.title, adminSetup)) return;
+    this.gamePrompt = null;
+    if (fruit !== this.fruit || picked !== this.method || this.selected !== pkg || price !== this.priceFor(pkg)) return;
     this.paymentOpening = true;
     try {
-      const url = fruit ? '/create-fruit-order' : method === 'group' ? '/create-group-order' : method === 'robux_send' ? '/create-robux-send-order' : '/create-gamepass';
+      const url = fruit ? '/create-fruit-order' : method === 'group' ? '/create-group-order' : method === 'robux_send' ? '/create-robux-send-order' : method === 'manual' ? '/create-manual-order' : '/create-gamepass';
       const created = await request(url, jsonBody('POST', {
         ...(fruit ? {fruitId:fruit.id} : {robuxAmount:pkg.robuxAmount}), recipientId: this.userId,
         universeId: method === 'gamepass' ? this.universeId : undefined
       }), 'Захиалга үүсгэж чадсангүй.');
-      this.showOrder({
-        id: created.orderId,
-        reference: created.paymentReference,
-        productName: created.productName,
-        amountMnt: Number(created.amountMnt),
-        status: created.status || 'awaiting_payment',
-        method: asMethod(created.deliveryMethod || method),
-        robux: Number(created.deliveredRobux || created.requestedRobux),
-        bonusPercent: Number(created.bonusPercent) || 0
-      });
+      this.showOrder(fromCreated(created, method));
       const actual = this.order as Order | null;
       if (!actual || actual.method !== method || actual.productName !== fruit?.title || actual.amountMnt !== price || actual.robux !== robux) return;
       this.reviewedOrder = actual.id;
       await this.openPayment();
     } catch (e) {
-      const { reason } = (e as Error & { data?: { reason?: string } }).data || {};
-      if (reason === 'experience_not_ready') this.gamePrompt = { kind: 'setup', message: (e as Error).message };
-      else if (reason === 'no_authorized_universe') this.gamePrompt = { kind: 'select' };
-      else throw e;
+      if (!this.explain(e as Error)) throw e;
     } finally { this.paymentOpening = false; }
   }
 

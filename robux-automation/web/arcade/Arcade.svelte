@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { games } from '../../src/services/arcade.mjs';
   import { post, request, statuses } from './api';
+  import { signInHere } from '../../public/js/storefront/oauth.js';
   import Daily from './Daily.svelte';
   import Wheel from './Wheel.svelte';
   import RewardSymbols from './RewardSymbols.svelte';
@@ -68,9 +69,8 @@
   function login(thenClaim=false){
     run(async()=>{
       const next=thenClaim===true?'/arcade?claim=daily#games':active?.id==='rally'?'/arcade?game=rally':'/arcade#'+page;
-      const response=await request('/auth/qr?mode=redirect&next='+encodeURIComponent(next));
       if(thenClaim===true)sessionStorage.setItem(claimIntent,String(Date.now()));
-      location.assign(response.authorizationUrl);
+      if(!await signInHere(next))sessionStorage.removeItem(claimIntent);
     });
   }
   function buy(path,item,text,confirmText){

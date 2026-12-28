@@ -31,7 +31,7 @@
 		busy = true;
 		signInError = '';
 		try {
-			await checkout.signIn();
+			if (!await checkout.signIn()) busy = false;
 		} catch (e) {
 			signInError = (e as Error).message;
 			busy = false;

@@ -113,7 +113,7 @@ function describeRange({ from, to }) {
 }
 
 function salesRow(sale) {
-  const method = { fruit:'Blox Fruits', group:'Группээр', manual:'Messenger', robux_send:'Robux Send' }[sale.deliveryMethod] || 'Game Pass';
+  const method = { fruit:'Blox Fruits', group:'Группээр', manual:'Админ тохируулсан', robux_send:'Robux Send' }[sale.deliveryMethod] || 'Game Pass';
   const reference = sale.paymentReference
     ? `<span class="ref-code">${escapeHtml(sale.paymentReference)}</span>`
     : '<small class="dim">—</small>';

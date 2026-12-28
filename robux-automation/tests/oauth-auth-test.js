@@ -419,6 +419,7 @@ async function runGamePassOrderChecks() {
     getPhoneLinkByUserId(userId, callback) { callback(null, { id: 1, phone_number: '88112233', user_id: userId }); },
     getActiveOrderForUser(userId, callback) { callback(null, null); },
     isPaymentReferenceTaken(reference, callback) { callback(null, false); },
+    getActiveSellerBot(callback) { callback(null, { cookie: 'bot-cookie', roblox_id: '1' }); },
     createGamePassOrder(...args) {
       const callback = args.pop();
       storedOrder = args;
@@ -431,11 +432,15 @@ async function runGamePassOrderChecks() {
       apiRequest = request;
       return { gamePassId: '987654321', price: request.price };
     },
+    async getGamePassProductInfo() {
+      return { productId: 1, priceInRobux: 1143, sellerId: 7, isForSale: true };
+    },
     async getUniverse() {
       if (universeState instanceof Error) throw universeState;
       return universeState;
     }
   };
+  RobloxGroup.getPlayability = async () => ({ status: 'Playable', playable: true });
   const controller = new GamePassController(dbHelpers, oauth);
   const response = createResponse();
 

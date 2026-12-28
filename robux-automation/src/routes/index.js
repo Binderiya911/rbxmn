@@ -59,7 +59,7 @@ module.exports = function registerRoutes(app, dependencies) {
     receiptController: new ReceiptController(dbHelpers),
     groupController: new GroupController(dbHelpers),
     referralController: new ReferralController(dbHelpers),
-    paymentController: new PaymentController(dbHelpers),
+    paymentController: new PaymentController(dbHelpers, RobloxAuth),
     profileController: new ProfileController(dbHelpers)
   };
 

@@ -1,12 +1,9 @@
 // The manual delivery route: an order that a person finishes by hand.
 //
-// Neither automatic route can serve most buyers today. Roblox gives no way to
-// send a group join request on someone's behalf, so the group payout only
-// reaches buyers who already joined and waited out the membership clock; and
-// cross-game pass sales are closed (see gamepass-route.js). Everyone else gets
-// this route: the order is created and priced exactly like the others, the
-// buyer is handed straight to our Messenger page with its reference code, and
-// an admin delivers from the chat and closes the order in the queue.
+// It is the way out for a buyer who cannot get their game or Game Pass ready,
+// or whose pass the bot cannot see: they pay, send the order code to our
+// Facebook page, and an admin does the setup with them and closes the order in
+// the queue. Priced and created exactly like the others.
 //
 // The Messenger link is configuration, not code: MESSENGER_URL, e.g.
 // https://m.me/yourpage. Read per call for the same reason gamepass-route.js

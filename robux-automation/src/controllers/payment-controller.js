@@ -4,6 +4,7 @@ const bonum = require('../services/bonum');
 const orders = require('../services/orders');
 const { applyConfirmedPayment } = require('../services/payments');
 const { attemptGroupDelivery, checkBuyerVip } = require('../services/group-delivery');
+const { attemptGamePassDelivery } = require('../services/gamepass-delivery');
 const { loadBuyerContext } = require('../services/buyer-context');
 const { VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
@@ -21,16 +22,26 @@ function checkoutReady() {
 const NOT_AVAILABLE = 'Онлайн төлбөр одоогоор идэвхгүй байна. Түр хүлээгээд дахин оролдоно уу.';
 
 class PaymentController {
-  constructor(dbHelpers) {
+  constructor(dbHelpers, RobloxAuth) {
     this.dbHelpers = dbHelpers;
+    this.RobloxAuth = RobloxAuth;
   }
 
-  // Deliver immediately for a buyer who is already group-eligible. Failure
-  // here is not a payment problem — the order is approved and queued, and the
-  // poller will pick it up.
+  // Deliver the moment the payment is confirmed: the group pays a VIP buyer,
+  // and the bot buys the game pass of everyone on «Энгийн цэнэглэлт». Failure
+  // here is not a payment problem — the order is approved and queued. The
+  // poller picks a group order up again; a game pass waits for an admin.
   async deliverIfApproved(result, providerLabel) {
     if (!result.applied || result.entityType !== 'order') return;
     try {
+      const order = await orders.getOrder(this.dbHelpers, result.entityId);
+      if (order?.delivery_method === 'gamepass') {
+        const outcome = await attemptGamePassDelivery(this.dbHelpers, this.RobloxAuth, order);
+        if (!outcome.delivered) {
+          console.error(`Order #${order.id}: the bot did not buy the game pass [${outcome.reason}]: ${outcome.message || ''}`);
+        }
+        return;
+      }
       await attemptGroupDelivery(this.dbHelpers, result.entityId);
     } catch (deliveryError) {
       if (deliveryError.code !== 'WRONG_METHOD' && deliveryError.code !== 'GROUP_NOT_CONFIGURED') {
@@ -51,7 +62,7 @@ class PaymentController {
   // Roblox being unreachable must not stop a sale, so any failure here lets
   // the payment through unchanged.
   async groupGateBeforePayment(order) {
-    if (!['robux_send', 'gamepass', 'group'].includes(order.delivery_method)) return {};
+    if (!['robux_send', 'gamepass', 'group', 'manual'].includes(order.delivery_method)) return {};
     try {
       const { db, user, settings } = await loadBuyerContext(this.dbHelpers, order.user_id);
       const groupId = settings.group_id;
