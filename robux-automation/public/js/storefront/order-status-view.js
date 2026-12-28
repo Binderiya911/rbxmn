@@ -65,6 +65,10 @@ export const ORDER_STATUS_VIEW = {
   failed: {
     label: 'Амжилтгүй', badge: 'badge-danger', tone: 'danger', step: 4, terminal: true,
     note: 'Хүргэлт амжилтгүй боллоо. Админтай холбогдоно уу.'
+  },
+  cancelled: {
+    label: 'Цуцалсан', badge: '', tone: '', step: 2, terminal: true,
+    note: 'Та захиалгаа төлөхөөсөө өмнө цуцалсан.'
   }
 };
 
@@ -85,6 +89,9 @@ export const SENDING_TEXT = {
   label: 'Robux илгээж байна',
   note: 'Төлбөр баталгаажлаа. Robux таны хаягт орж байна. Энэ хуудас өөрөө шинэчлэгдэнэ.'
 };
+
+// Nothing has been paid yet, so the buyer may simply call it off.
+export const canCancel = (status) => status === 'awaiting_payment';
 
 // Fulfillment pending is our queue. Only a completed pass sale starts Roblox's hold.
 export function canRequestRefund(status, method, reference) {

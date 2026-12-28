@@ -16,7 +16,6 @@ function randomCode(prefix, length) {
 // transfer for, high enough to be worth sending.
 const MIN_GIFT_ROBUX = 100;
 const MAX_GIFT_ROBUX = 1000;
-const DEFAULT_PRICE_PER_100 = 4500;
 
 class GiftCardController {
   constructor(dbHelpers) {
@@ -30,7 +29,7 @@ class GiftCardController {
   }
 
   // Buy a gift card for any amount between MIN_GIFT_ROBUX and MAX_GIFT_ROBUX,
-  // priced off the live rate rather than a package row: what a present is
+  // at the same price as a normal top-up of that size: what a present is
   // worth is the giver's decision, not a shelf they pick from. The buyer's
   // own level discount still applies, exactly as on a normal order.
   //
@@ -52,17 +51,14 @@ class GiftCardController {
     try {
       await ensurePhoneLinked(this.dbHelpers, req.session.userId);
 
-      const [rate, levelDiscountPercent] = await Promise.all([
-        this.getSettingValue('price_per_100_robux_mnt'),
-        getUserLevelDiscountPercent(this.dbHelpers, req.session.userId)
-      ]);
-      const pricePer100 = Number(rate) || DEFAULT_PRICE_PER_100;
+      const { quoteRobux } = await import('../../public/js/common/shop.mjs');
+      const levelDiscountPercent = await getUserLevelDiscountPercent(this.dbHelpers, req.session.userId);
 
       // No event or referral bonus: a gift card was never eligible for one
       // (priceForPackage was called with both at zero), and the amount the
       // giver paid for is the amount the recipient gets.
       const deliveredRobux = robuxAmount;
-      const amountMnt = Math.round((robuxAmount / 100) * pricePer100 * (1 - levelDiscountPercent / 100));
+      const amountMnt = quoteRobux(robuxAmount, levelDiscountPercent).total;
       const code = randomCode('GIFT', 8);
       const paymentReference = await generateUniqueReference(this.dbHelpers);
 

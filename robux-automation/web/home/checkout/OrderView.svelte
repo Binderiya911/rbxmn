@@ -3,7 +3,8 @@
 <script lang="ts">
 	import { checkout, statusView } from './store.svelte';
 	import { formatMnt, formatNumber } from '../../../public/js/common/format.js';
-	import { canRequestRefund, SENDING_TEXT } from '../../../public/js/storefront/order-status-view.js';
+	import { canCancel, canRequestRefund, SENDING_TEXT } from '../../../public/js/storefront/order-status-view.js';
+	import { vipView } from '../../../public/js/common/vip.js';
 	import { fruitContact } from '../../../public/js/common/shop.mjs';
 	import { ART } from '../art';
 
@@ -17,6 +18,7 @@
 	let error = $state('');
 	let copied = $state(false);
 	let confirmId = $state<number | null>(null);
+	let cancelId = $state<number | null>(null);
 
 	const order = $derived(checkout.order!);
 	const view = $derived(statusView(order.status, order.method, order.completedAt, order.refundRequestedAt));
@@ -25,11 +27,15 @@
 	const stage = $derived((view.step || 2) <= 3 ? 2 : Math.min(4, view.step - 1));
 	const pendingWait = $derived(order.method === 'gamepass' && done);
 	const refund = $derived(order.status.startsWith('refund'));
+	const cancelled = $derived(order.status === 'cancelled');
 	const failed = $derived(order.status === 'payment_rejected' || order.status === 'failed');
 	const art = $derived(pendingWait ? ART.pending : done ? ART.success : failed ? ART.error : ART.waiting);
 	const moving = $derived(!done && !failed && !refund && (checkout.live || PAID.includes(order.status)));
 	const fruit = $derived(order.method === 'fruit');
 	const contactAdmin = $derived((fruit || ['robux_send', 'manual'].includes(order.method)) && PAID.includes(order.status));
+	// Asked once the money is in, not before it: see groupGateBeforePayment.
+	const groupStep = $derived(order.method === 'gamepass' && (done || PAID.includes(order.status)));
+	const vip = $derived(checkout.vip);
 	const facebook = $derived(fruit ? fruitContact : checkout.contactUrl);
 
 	async function requestRefund() {
@@ -43,6 +49,21 @@
 			await checkout.refreshOrder();
 		} finally {
 			confirmId = null;
+			busy = false;
+		}
+	}
+
+	async function cancel() {
+		if (busy || cancelId !== order.id) return;
+		busy = true;
+		error = '';
+		try {
+			await checkout.cancelOrder(order);
+		} catch (e) {
+			error = (e as Error).message;
+			await checkout.refreshOrder();
+		} finally {
+			cancelId = null;
 			busy = false;
 		}
 	}
@@ -79,7 +100,7 @@
 		</div>
 	</div>
 
-	{#if !refund}
+	{#if !refund && !cancelled}
 	<ol class="lp-track" class:is-fresh={checkout.justCompleted} aria-label="Захиалгын явц" tabindex="-1">
 		{#each STAGES as label, index}
 			{@const n = index + 1}
@@ -111,7 +132,28 @@
 	{#if pendingWait}
 		<a href="https://www.roblox.com/transactions" target="_blank" rel="noopener noreferrer">Pending Robux шалгах</a>
 	{/if}
-	{#if done && !fruit && order.method !== 'group'}
+	{#if groupStep && vip?.isMember}
+		{@const v = vipView(vip)}
+		<div class="lp-status is-ok lp-group" role="status">
+			<strong>✓ Та манай группд нэгдсэн байна</strong>
+			{#if v.tone !== 'blocked'}<p>{v.title} {v.text}</p>{/if}
+		</div>
+	{:else if groupStep && vip}
+		<div class="lp-status lp-group">
+			<span class="lp-pill">Дараагийн алхам</span>
+			<strong>Манай Roblox группд нэгдээрэй</strong>
+			<p><b>@{checkout.username}</b> аккаунтаар <b>Join</b> дарна уу. VIP эрхийн {vip.requiredDays ?? 14} хоног яг нэгдсэн мөчөөс тоологдоно. Дараа нь цэнэглэлтээ 5 хоног хүлээхгүй, шууд авна.</p>
+			{#if checkout.watchingJoin && !checkout.confirmingJoin}
+				<p class="lp-join-wait" role="status"><span class="lp-spinner" aria-hidden="true"></span> Таныг группд нэгдэхийг хүлээж байна…</p>
+			{/if}
+			{#if checkout.groupError && !checkout.confirmingJoin}<p class="lp-note is-error" role="alert">{checkout.groupError}</p>{/if}
+			<button type="button" class="lp-cta" onclick={() => checkout.joinGroup()}>{checkout.watchingJoin ? 'Группийн хуудсыг дахин нээх' : 'Группд нэгдэх'}</button>
+			<button type="button" class="lp-ghost lp-wide" disabled={checkout.confirmingJoin} onclick={() => checkout.checkGroup()}>{checkout.confirmingJoin ? 'Шалгаж байна…' : 'Нэгдсэн, шалгах'}</button>
+		</div>
+	{:else if groupStep && checkout.vipState === 'error'}
+		<button type="button" class="lp-link" disabled={checkout.confirmingJoin} onclick={() => checkout.checkGroup()}>Группийн гишүүнчлэлээ шалгах</button>
+	{/if}
+	{#if done && !fruit && !['group', 'gamepass'].includes(order.method)}
 		<p class="lp-note">Манай Roblox группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ. Дараагийн цэнэглэлтээ админд бичихгүйгээр шууд авна.</p>
 	{/if}
 	<dl class="lp-receipt">
@@ -158,6 +200,18 @@
 	{#if checkout.orderError}<p class="lp-note is-error" role="alert">{checkout.orderError}</p>{/if}
 	{#if PAYABLE.includes(order.status) && !checkout.statusError && !checkout.confirmingPayment}
 		<button type="button" class="lp-cta" onclick={pay} disabled={busy}>{busy ? 'Нээж байна…' : `Төлөх · ${formatMnt(order.amountMnt)}`}</button>
+	{/if}
+	{#if canCancel(order.status) && !checkout.confirmingPayment}
+		{#if cancelId === order.id}
+			<div class="lp-status" role="group" aria-label="Захиалга цуцлах">
+				<strong>Захиалгаа цуцлах уу?</strong>
+				<p>Банкны апп дээр нээлттэй QPay төлбөр байвал бүү төлөөрэй.</p>
+				<button type="button" class="lp-ghost lp-wide" disabled={busy} onclick={cancel}>{busy ? 'Цуцалж байна…' : 'Тийм, цуцлах'}</button>
+				<button type="button" class="lp-link" disabled={busy} onclick={() => (cancelId = null)}>Болих</button>
+			</div>
+		{:else}
+			<button type="button" class="lp-link" disabled={busy} onclick={() => (cancelId = order.id)}>Захиалга цуцлах</button>
+		{/if}
 	{/if}
 	{#if error}<p class="lp-note is-error" role="alert">{error}</p>{/if}
 

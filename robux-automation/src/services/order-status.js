@@ -28,6 +28,8 @@ const ORDER_STATUS = {
   REFUND_PROCESSING: 'refund_processing',
   REFUNDED: 'refunded',
   FAILED: 'failed',
+  // The buyer called it off before paying.
+  CANCELLED: 'cancelled',
   // Rows created before the status flow existed. Excluded from every queue.
   LEGACY: 'legacy'
 };
@@ -37,7 +39,7 @@ const ORDER_STATUS = {
 // backwards (e.g. COMPLETED -> FULFILLMENT_PENDING, which would re-deliver).
 const ALLOWED_TRANSITIONS = {
   [ORDER_STATUS.REQUESTED]: [ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.FAILED],
-  [ORDER_STATUS.AWAITING_PAYMENT]: [ORDER_STATUS.PAYMENT_SUBMITTED, ORDER_STATUS.FAILED],
+  [ORDER_STATUS.AWAITING_PAYMENT]: [ORDER_STATUS.PAYMENT_SUBMITTED, ORDER_STATUS.CANCELLED, ORDER_STATUS.FAILED],
   [ORDER_STATUS.PAYMENT_SUBMITTED]: [
     ORDER_STATUS.UNDER_REVIEW,
     ORDER_STATUS.PAYMENT_APPROVED,
@@ -59,6 +61,8 @@ const ALLOWED_TRANSITIONS = {
   [ORDER_STATUS.REFUNDED]: [],
   [ORDER_STATUS.COMPLETED]: [],
   [ORDER_STATUS.FAILED]: [],
+  // Only a payment that lands anyway: a QPay code already open in a bank app.
+  [ORDER_STATUS.CANCELLED]: [ORDER_STATUS.PAYMENT_SUBMITTED],
   [ORDER_STATUS.LEGACY]: []
 };
 
@@ -95,7 +99,7 @@ const ADMIN_QUEUE_STATUSES = [
   ORDER_STATUS.REFUND_PROCESSING
 ];
 
-const TERMINAL_STATUSES = [ORDER_STATUS.REFUNDED, ORDER_STATUS.COMPLETED, ORDER_STATUS.FAILED];
+const TERMINAL_STATUSES = [ORDER_STATUS.REFUNDED, ORDER_STATUS.COMPLETED, ORDER_STATUS.FAILED, ORDER_STATUS.CANCELLED];
 
 // Buyer-facing Mongolian labels. Kept here next to the statuses themselves so
 // adding a state can't leave the UI rendering a raw enum value.
@@ -113,6 +117,7 @@ const STATUS_LABELS_MN = {
   [ORDER_STATUS.REFUNDED]: 'Төлбөр буцаасан',
   [ORDER_STATUS.COMPLETED]: 'Дууссан',
   [ORDER_STATUS.FAILED]: 'Амжилтгүй',
+  [ORDER_STATUS.CANCELLED]: 'Цуцалсан',
   [ORDER_STATUS.LEGACY]: 'Хуучин захиалга'
 };
 

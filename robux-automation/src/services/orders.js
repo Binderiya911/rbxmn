@@ -26,6 +26,17 @@ function transition(dbHelpers, orderId, fromStatuses, toStatus, extraColumns = {
   });
 }
 
+// Buyer called the order off before paying.
+function markCancelled(dbHelpers, orderId) {
+  return transition(dbHelpers, orderId, [ORDER_STATUS.AWAITING_PAYMENT], ORDER_STATUS.CANCELLED);
+}
+
+// A confirmed payment for an order its buyer had cancelled: they paid, so they
+// get what they paid for.
+function reopenCancelled(dbHelpers, orderId) {
+  return transition(dbHelpers, orderId, [ORDER_STATUS.CANCELLED], ORDER_STATUS.PAYMENT_SUBMITTED);
+}
+
 // Buyer has uploaded a receipt. Reachable from AWAITING_PAYMENT and also from
 // PAYMENT_REJECTED, so someone whose first receipt was wrong can simply send
 // a corrected one instead of starting a new order.
@@ -181,6 +192,8 @@ module.exports = {
   getOrder,
   getOrderWithUser,
   transition,
+  markCancelled,
+  reopenCancelled,
   markPaymentSubmitted,
   markUnderReview,
   markPaymentApproved,

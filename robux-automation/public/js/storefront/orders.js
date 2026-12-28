@@ -72,7 +72,7 @@ function fromOrder(row) {
     status: row.status,
     sending,
     view,
-    bucket: bucketFor(view, { failed: row.status === 'failed' }),
+    bucket: bucketFor(view, { failed: ['failed', 'cancelled'].includes(row.status) }),
     reference: row.payment_reference || null,
     createdAt: row.created_at,
     // Only shown while it is still the live explanation: a reason left on a

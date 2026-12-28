@@ -22,6 +22,7 @@ const STATUS_VIEW = {
   refunded:               { label: 'Буцаасан', badge: 'badge-active' },
   completed:              { label: 'Дууссан',                 badge: 'badge-ok'  },
   failed:                 { label: 'Амжилтгүй',               badge: 'badge-danger'  },
+  cancelled:              { label: 'Цуцалсан',                badge: 'badge-pending' },
   legacy:                 { label: 'Хуучин',                  badge: 'badge-pending' }
 };
 

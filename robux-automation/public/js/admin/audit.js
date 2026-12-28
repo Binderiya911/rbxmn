@@ -17,6 +17,7 @@ const ACTION_LABELS = {
   'order.payment_rejected': 'Төлбөр татгалзсан',
   'order.fulfilled': 'Хүргэлт дууссан',
   'order.fulfillment_failed': 'Хүргэлт амжилтгүй',
+  'order.cancelled': 'Захиалагч цуцалсан',
   'order.marked_failed': 'Захиалга амжилтгүй болгосон',
   'receipt.submitted': 'Баримт илгээсэн',
   'receipt.duplicate_blocked': 'Давхардсан баримт хаагдсан',

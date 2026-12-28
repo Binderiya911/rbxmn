@@ -88,6 +88,21 @@ async function createInvoice(db, order) {
   throw new Error('Wire intent expired');
 }
 
+// Closes the payment page of an order its buyer is cancelling. False when money
+// is already on its way. Our own row stays open on purpose: should the bank let
+// a payment through all the same, its webhook still finds the order.
+async function closeInvoice(db, reference) {
+  const row = await promisify(db.findOpenWireCheckout)(reference);
+  if (!row?.intent_id) return true;
+  const path = 'payment_intents/' + encodeURIComponent(row.intent_id);
+  let pi = await request(path);
+  if (!matchesIntent(pi, row)) throw new Error('Invalid Wire intent');
+  if (['succeeded', 'processing', 'requires_capture'].includes(pi.status)) return false;
+  if (pi.status !== 'canceled') pi = await request(path + '/cancel', {}, 'rbx-cancel-' + randomUUID());
+  if (pi.id !== row.intent_id || pi.status !== 'canceled') throw new Error('Wire intent was not canceled');
+  return true;
+}
+
 // https://docs.wire.mn/en/docs/guides/webhooks
 function verify(raw, signature) {
   if (!hasWebhook() || !Buffer.isBuffer(raw) || !signature) return false;
@@ -121,4 +136,4 @@ async function processEvent(db, event) {
   });
 }
 
-module.exports = { isConfigured, hasWebhook, createInvoice, verify, processEvent };
+module.exports = { isConfigured, hasWebhook, createInvoice, closeInvoice, verify, processEvent };

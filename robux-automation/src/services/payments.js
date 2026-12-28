@@ -120,7 +120,8 @@ async function applyToOrder(dbHelpers, target, context) {
   // AWAITING_PAYMENT -> PAYMENT_SUBMITTED -> PAYMENT_APPROVED, exactly the
   // path the declared transition table already allows. No new edges, and an
   // order that is already past this point simply fails the guard.
-  const submitted = await orders.markPaymentSubmitted(dbHelpers, orderId);
+  const submitted = await orders.markPaymentSubmitted(dbHelpers, orderId)
+    || await orders.reopenCancelled(dbHelpers, orderId);
   if (!submitted && target.status !== ORDER_STATUS.PAYMENT_SUBMITTED
       && target.status !== ORDER_STATUS.UNDER_REVIEW) {
     return finish('rejected', 'ORDER_NOT_AWAITING_PAYMENT', { status: target.status });

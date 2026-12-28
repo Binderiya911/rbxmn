@@ -39,6 +39,7 @@ const ROUTE_GROUPS = [
   registerAccountRoutes,     // profile, phone link, membership, referrals
   registerOrderRoutes,       // creating and paying for an order
   require('./refunds'),
+  require('./cancel-order'),
   registerGiftCardRoutes,
   require('./rewards'),
   registerPaymentRoutes,     // the Bonum webhook and its test checkout

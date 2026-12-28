@@ -224,7 +224,7 @@ module.exports = (db) => ({
   // order only holds its reservation for a day; after that it is abandoned.
   sumRobuxSendSince: (userId, sinceIso, callback) => {
     const unpaid = [ORDER_STATUS.REQUESTED, ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED];
-    const dead = [ORDER_STATUS.FAILED, ORDER_STATUS.LEGACY, ORDER_STATUS.REFUNDED];
+    const dead = [ORDER_STATUS.CANCELLED, ORDER_STATUS.FAILED, ORDER_STATUS.LEGACY, ORDER_STATUS.REFUNDED];
     const params = [sinceIso, ...dead, ...unpaid];
     let sql = `SELECT COALESCE(SUM(COALESCE(delivered_robux, price, 0)), 0) AS total
       FROM game_passes
