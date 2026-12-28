@@ -15,12 +15,18 @@ const { EXPRESS_SESSION_TABLE } = require('../models/schema/core');
 // built at require() time, which on a serverless deployment meant every cold
 // start racing every other cold start to CREATE TABLE — see the note in
 // models/db.js.
+// Every request pushes the expiry back. Writing that down each time cost a
+// database trip per request, so it is only written once it has moved this far.
+const TOUCH_STEP_MS = 60 * 60 * 1000;
+
 const TABLE = EXPRESS_SESSION_TABLE;
 
 class PostgresSessionStore extends session.Store {
   constructor({ ttlMs, sweepIntervalMs = 15 * 60 * 1000 }) {
     super();
     this.ttlMs = ttlMs;
+    // sid -> the expiry the database holds, as this instance last saw it.
+    this.savedExpiry = new Map();
 
     // Expired rows are removed on a timer as well as on read, because a
     // session that is never touched again would otherwise sit there forever.
@@ -58,7 +64,9 @@ class PostgresSessionStore extends session.Store {
       }
 
       try {
-        callback(null, JSON.parse(row.data));
+        const data = JSON.parse(row.data);
+        this.rememberExpiry(sid, Number(row.expires_at));
+        callback(null, data);
       } catch (parseError) {
         // Corrupt row: discard it rather than 500 on every request.
         this.destroy(sid, () => callback(null, null));
@@ -67,6 +75,7 @@ class PostgresSessionStore extends session.Store {
   }
 
   set(sid, sess, callback = () => {}) {
+    this.savedExpiry.delete(sid);
     let data;
     try {
       data = JSON.stringify(sess);
@@ -82,15 +91,24 @@ class PostgresSessionStore extends session.Store {
     );
   }
 
+  rememberExpiry(sid, expiresAt) {
+    if (this.savedExpiry.size > 5000) this.savedExpiry.clear();
+    this.savedExpiry.set(sid, expiresAt);
+  }
+
   touch(sid, sess, callback = () => {}) {
+    const expiresAt = this.expiryFor(sess);
+    if (Math.abs(expiresAt - this.savedExpiry.get(sid)) < TOUCH_STEP_MS) return callback(null);
+    this.savedExpiry.delete(sid);
     db.run(
       `UPDATE ${TABLE} SET expires_at = ? WHERE sid = ?`,
-      [this.expiryFor(sess), sid],
+      [expiresAt, sid],
       callback
     );
   }
 
   destroy(sid, callback = () => {}) {
+    this.savedExpiry.delete(sid);
     db.run(`DELETE FROM ${TABLE} WHERE sid = ?`, [sid], callback);
   }
 

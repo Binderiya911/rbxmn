@@ -488,6 +488,8 @@ module.exports = {
           const outcome = await attemptGroupDelivery(this.dbHelpers, orderId);
           const waiting = outcome.reason === 'membership_too_new' && outcome.eligibility
             ? `Төлбөрийг баталгаажууллаа. Хэрэглэгчийн группын гишүүнчлэл ${outcome.eligibility.daysRemaining} хоногийн дараа болно.`
+            : ['payout_restricted', 'payout_unconfirmed'].includes(outcome.reason)
+            ? 'Төлбөрийг баталгаажууллаа. Roblox энэ аккаунтад payout зөвшөөрөөгүй тул хүргэлт хүлээгдэж байна.'
             : 'Төлбөрийг баталгаажууллаа. Хэрэглэгч группд нэгдэх хүсэлт илгээхийг хүлээж байна.';
           return res.json({
             success: true,
@@ -801,6 +803,8 @@ module.exports = {
           membership_too_new: outcome.eligibility
             ? `Хэрэглэгч группд элссэн боловч ${outcome.eligibility.requiredDays} хоног болоогүй байна. Үлдсэн: ${outcome.eligibility.daysRemaining} хоног.`
             : 'Хэрэглэгчийн группын гишүүнчлэл хараахан болоогүй байна.',
+          payout_restricted: 'Roblox энэ аккаунтад группээс payout хийхийг зөвшөөрөхгүй байна (Ineligible for the group payout).',
+          payout_unconfirmed: 'Roblox-оос тодорхой хариу ирсэнгүй. Түр хүлээгээд дахин шалгана уу.',
           already_processing: 'Энэ захиалгыг өөр процесс боловсруулж байна.'
         };
         return res.status(409).json({

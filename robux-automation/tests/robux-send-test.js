@@ -200,21 +200,38 @@ async function testEnsureFriendshipAcceptsPendingRequest() {
   console.log('  ✓ a pending friend request to the bot is accepted automatically');
 }
 
-async function testShuurhaiRefusedForFirstTimeBuyer() {
-  const db = createStubDb({ completed: false, settings: { group_id: '123' } });
-  const res = fakeRes();
-  await new GamePassController(db, {}).createGroupOrder({ body: { packageId: 1 }, session: { userId: 7 } }, res);
-  assert.equal(res.statusCode, 403);
-  assert.equal(res.body.reason, 'first_order');
-  console.log('  ✓ Шуурхай is refused to a buyer with no completed order');
-
-  const recent = createStubDb({ completed: 3, settings: { group_id: '123' } });
-  const res2 = fakeRes();
-  await new GamePassController(recent, {}).createGroupOrder({ body: { packageId: 1 }, session: { userId: 7 } }, res2);
-  assert.equal(res2.statusCode, 403);
-  assert.equal(res2.body.reason, 'first_order');
-  assert.match(res2.body.error, /11 хоног/);
-  console.log('  ✓ Шуурхай stays closed until the first purchase is 14 days old');
+// Roblox's payout answer decides, not this site's order history: many buyers
+// joined the group long before the site existed.
+async function testShuurhaiFollowsRoblox() {
+  const real = { ...{ isGroupMember: RobloxGroup.isGroupMember, getPayoutEligibility: RobloxGroup.getPayoutEligibility } };
+  const place = async (member, payout, robloxId) => {
+    const db = createStubDb({ completed: false, settings: { group_id: '123', group_membership_days: '14' } });
+    const joined = { user_id: 7, joined_at: new Date(Date.now() - 3 * 86400000).toISOString(), source: 'audit_log' };
+    Object.assign(db, {
+      getUserById: (id, cb) => cb(null, { id, roblox_id: robloxId }),
+      getGroupMembership: (u, g, cb) => cb(null, member ? joined : null),
+      touchGroupMembership: (u, g, cb) => cb(null),
+      createGroupOrder: (...args) => { db.state.created.push(args); args.pop()(null, { id: 5 }); }
+    });
+    RobloxGroup.isGroupMember = async () => member;
+    RobloxGroup.getPayoutEligibility = async () => payout;
+    const res = fakeRes();
+    const controller = controllerWith(db, 100);
+    controller.attachReferralToOrder = async () => {};
+    await controller.createGroupOrder({ body: { robuxAmount: 100 }, session: { userId: 7 } }, res);
+    return { res, created: db.state.created.length };
+  };
+  try {
+    const open = await place(true, 'Eligible', '601');
+    assert.equal(open.res.statusCode, 200, JSON.stringify(open.res.body));
+    assert.equal(open.created, 1, 'no earlier order here is needed');
+    for (const [member, payout, id] of [[true, 'PayoutRestricted', '602'], [false, 'NotInGroup', '603']]) {
+      const refused = await place(member, payout, id);
+      assert.equal(refused.res.statusCode, 403);
+      assert.equal(refused.created, 0);
+    }
+  } finally { Object.assign(RobloxGroup, real); }
+  console.log('  ✓ Шуурхай opens when Roblox says the account can be paid, and only then');
 }
 
 async function testSetLimitsValidates() {
@@ -236,7 +253,7 @@ async function run() {
   await testFriendCheckFailureFailsClosed();
   await testNoBotRefused();
   await testEnsureFriendshipAcceptsPendingRequest();
-  await testShuurhaiRefusedForFirstTimeBuyer();
+  await testShuurhaiFollowsRoblox();
   await testSetLimitsValidates();
   console.log('Robux Send tests passed');
 }

@@ -16,8 +16,9 @@ const {
 //   ineligible — long enough, but Roblox says the account cannot be paid
 //   unknown    — Roblox's two answers disagree about membership
 //
-// If Roblox does not answer the payout question at all, the day count decides
-// alone, as it did before this check existed.
+// Roblox's answer wins over our day count: many buyers joined the group long
+// before this site existed. Only if Roblox does not answer the payout question
+// at all does the day count decide alone.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAYOUT_TTL_MS = 60 * 1000;
@@ -52,14 +53,18 @@ async function readPayoutStatus(dbHelpers, groupId, robloxId) {
 }
 
 async function checkVip(dbHelpers, user, groupId) {
-  let clock = await checkEligibility(dbHelpers, user, groupId);
+  // Asked together: neither answer depends on the other.
+  const [first, payout] = await Promise.all([
+    checkEligibility(dbHelpers, user, groupId),
+    readPayoutStatus(dbHelpers, groupId, user.roblox_id)
+  ]);
+  let clock = first;
   if (!clock.isMember) {
     // Forget Roblox's last answer: it was about a membership that has ended.
     payoutCache.delete(`${groupId}:${user.roblox_id}`);
     return { ...clock, status: 'not_member', unlocksAt: null, estimated: false };
   }
 
-  const payout = await readPayoutStatus(dbHelpers, groupId, user.roblox_id);
   const recheck = () => checkEligibility(dbHelpers, user, groupId, { refresh: false });
 
   if (payout === 'Eligible' && !clock.eligible && clock.source === SOURCE.OBSERVED) {
@@ -85,6 +90,10 @@ async function checkVip(dbHelpers, user, groupId) {
       await recordMembership(dbHelpers, user.id, user.roblox_id, groupId, latest.joinedAt, latest.source);
       clock = await recheck();
     }
+  }
+
+  if (payout === 'Eligible' && !clock.eligible) {
+    clock = { ...clock, eligible: true, daysRemaining: 0, reason: null };
   }
 
   let status = clock.eligible ? 'ready' : 'waiting';

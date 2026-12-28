@@ -31,6 +31,17 @@ export function initGroupInvite() {
   const dialog = $('group-join-dialog');
   if (!dialog) return;
 
+  // Back from the group page: check again without another press.
+  let awaitingJoin = false;
+  const returned = () => {
+    if (!awaitingJoin || document.hidden) return;
+    awaitingJoin = false;
+    if (dialog.open) $('group-join-continue').click();
+  };
+  $('join-dialog-link').addEventListener('click', () => { awaitingJoin = true; });
+  window.addEventListener('focus', returned);
+  document.addEventListener('visibilitychange', returned);
+
   $('group-join-close').addEventListener('click', () => dialog.close());
 
   $('group-join-continue').addEventListener('click', async () => {

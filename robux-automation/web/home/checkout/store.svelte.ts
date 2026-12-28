@@ -50,9 +50,6 @@ export type Access = {
     requiredDays: number;
     groupUrl: string | null;
     /** Closed to new accounts until their first purchase here is 14 days old. */
-    newUser: boolean;
-    hasPurchase: boolean;
-    purchaseDaysRemaining: number;
   };
   send: { available: boolean; disabled: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
   /** needsGame: open, but the buyer shared no game with us at sign-in. */
@@ -143,6 +140,8 @@ class Checkout {
   pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Set when «Төлөх» was refused because the buyer is not in our group. */
+  private awaitingJoin = false;
+  confirmingJoin = $state(false);
   joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
   /** Our Facebook page, for admin-delivered orders once paid. */
   contactUrl = $state<string | null>(null);
@@ -266,14 +265,14 @@ class Checkout {
       this.username = data.user?.username || '';
       this.userId = String(data.user.id);
       this.levelDiscount = Number(data.level?.discountPercent) || 0;
-      this.loadVip();
+      this.phone = data.phoneLinked ? 'linked' : 'missing';
+      // Asked now, not once an amount is picked: it is usually answered by then.
+      this.checkAccess();
       const returned = takeCheckout();
       const rows: OrderRow[] = data.gamePasses || [];
       const open = rows.find(row => String(row.id) === returned) ||
         rows.filter(row => isOpen(row.status)).sort((a,b) => b.id - a.id)[0];
       if (open) this.showOrder(fromRow(open));
-      const phone = await request('/phone/status').catch(() => ({ linked: false }));
-      this.phone = phone.linked ? 'linked' : 'missing';
     } catch {
       this.session = 'out';
     }
@@ -339,6 +338,7 @@ class Checkout {
   async checkAccess() {
     if (this.accessState === 'checking') return;
     this.accessState = 'checking';
+    if (!this.vip) this.vipState = 'checking';
     try {
       this.access = await this.realAccess();
       const ids = this.access.pending.universeIds || [];
@@ -349,6 +349,7 @@ class Checkout {
       this.method = null;
       this.access = null;
       this.accessState = 'error';
+      if (!this.vip) this.vipState = 'error';
     }
   }
 
@@ -357,7 +358,7 @@ class Checkout {
     if (m.group?.visible && !m.group.error) {
       this.vip = m.group;
       this.vipState = 'ready';
-    }
+    } else if (!this.vip) this.vipState = m.group?.visible ? 'error' : 'idle';
     const send = m?.robuxSend;
     // Checking friendship can accept a Roblox request. Only do it for the selected route.
     const sendFriend = null;
@@ -369,10 +370,7 @@ class Checkout {
         member: Boolean(m?.group?.isMember),
         daysRemaining: Number(m?.group?.daysRemaining ?? 14),
         requiredDays: Number(m?.group?.requiredDays ?? 14),
-        groupUrl: m?.group?.groupUrl || null,
-        newUser: Boolean(m?.group?.newUser),
-        hasPurchase: Boolean(m?.group?.hasPurchase),
-        purchaseDaysRemaining: Number(m?.group?.purchaseDaysRemaining ?? 14)
+        groupUrl: m?.group?.groupUrl || null
       },
       send: {
         available: Boolean(send?.available),
@@ -395,9 +393,39 @@ class Checkout {
     };
   }
 
+  /** Opens the group page. Joining is pressed there; coming back carries on. */
   joinGroup() {
     const url = this.joinPrompt?.groupUrl || this.vip?.groupUrl || this.access?.group.groupUrl;
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    if (!url) return;
+    this.awaitingJoin = true;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  /**
+   * The buyer is back on our tab after the group page. With an order waiting,
+   * go on to its payment; otherwise only refresh what they can use. Roblox can
+   * take a few seconds to show a new member, hence the repeats.
+   */
+  async returnedFromGroup() {
+    if (!this.awaitingJoin || document.hidden) return;
+    this.awaitingJoin = false;
+    if (!this.joinPrompt) {
+      if (this.session !== 'in') return;
+      if (this.phone === 'linked') await this.checkAccess();
+      else await this.loadVip();
+      return;
+    }
+    this.confirmingJoin = true;
+    try {
+      for (let attempt = 0; attempt < 3 && this.joinPrompt; attempt += 1) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (this.joinPrompt) await this.openPayment();
+      }
+    } catch (e) {
+      if (this.joinPrompt) this.joinPrompt.error = (e as Error).message;
+    } finally {
+      this.confirmingJoin = false;
+    }
   }
 
   async switchAccount() {

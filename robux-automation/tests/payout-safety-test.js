@@ -205,7 +205,8 @@ async function withStubbedRoblox(overrides, body) {
 
 const stubbedReads = {
   getJoinRequest: async () => null,
-  isGroupMember: async () => true
+  isGroupMember: async () => true,
+  getPayoutEligibility: async () => 'Eligible'
 };
 
 async function testSuccessfulDeliveryCompletes() {
@@ -298,6 +299,24 @@ async function testStrandedOrderIsNotRetried() {
   console.log('  ✓ an order already mid-delivery is refused, not paid again');
 }
 
+async function testRobloxRefusalHoldsOrder() {
+  // Paid, but Roblox now says no. Nothing may be sent, and the order must stay
+  // in the queue rather than be stranded.
+  for (const answer of ['PayoutRestricted', 'NotInGroup']) {
+    const db = createStubDb();
+    db.order.roblox_id = `556${answer.length}`;
+    let payoutCalls = 0;
+    const outcome = await withStubbedRoblox(
+      { ...stubbedReads, getAuditLogJoinDate: async () => null, getPayoutEligibility: async () => answer, sendPayout: async () => { payoutCalls += 1; } },
+      () => attemptGroupDelivery(db, 41)
+    );
+    assert.equal(outcome.delivered, false);
+    assert.equal(payoutCalls, 0);
+    assert.equal(db.order.status, ORDER_STATUS.FULFILLMENT_PENDING);
+  }
+  console.log('  ✓ an account Roblox will not pay is held, with nothing sent');
+}
+
 async function run() {
   testAmountValidation();
   testPreflightErrorsAreSafeToRetry();
@@ -308,6 +327,7 @@ async function run() {
   await testPreflightFailureRequeues();
   await testAmbiguousFailureStrands();
   await testStrandedOrderIsNotRetried();
+  await testRobloxRefusalHoldsOrder();
   console.log('Payout safety tests passed');
 }
 

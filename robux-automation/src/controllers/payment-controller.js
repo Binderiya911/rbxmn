@@ -3,9 +3,9 @@ const wire = require('../services/wire');
 const bonum = require('../services/bonum');
 const orders = require('../services/orders');
 const { applyConfirmedPayment } = require('../services/payments');
-const { attemptGroupDelivery, admitUserJoinRequest } = require('../services/group-delivery');
-const { checkPurchaseUnlock } = require('../services/group-eligibility');
-const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
+const { attemptGroupDelivery, checkBuyerVip } = require('../services/group-delivery');
+const { loadBuyerContext } = require('../services/buyer-context');
+const { VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const { contactUrl } = require('../services/manual-route');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
@@ -44,8 +44,7 @@ class PaymentController {
 
   // The check that runs when a buyer presses «Төлөх», before the payment page
   // opens. Every buyer has to be in our Roblox group to pay. A member who can
-  // already be paid out by the group (first purchase 14+ days ago, and in the
-  // group 14+ days) is moved onto the group payout, so the webhook delivers it
+  // already be paid out by the group, by Roblox's own answer, is moved onto the group payout, so the webhook delivers it
   // straight away.
   //
   // Roblox being unreachable must not stop a sale, so any failure here lets
@@ -53,19 +52,13 @@ class PaymentController {
   async groupGateBeforePayment(order) {
     if (!['robux_send', 'gamepass', 'group'].includes(order.delivery_method)) return {};
     try {
-      const groupId = await new Promise((resolve, reject) => {
-        this.dbHelpers.getSetting('group_id', (error, row) => (error ? reject(error) : resolve(row?.value || '')));
-      });
-      if (!groupId) return {};
-      const user = await new Promise((resolve, reject) => {
-        this.dbHelpers.getUserById(order.user_id, (error, row) => (error ? reject(error) : resolve(row)));
-      });
-      if (!user?.roblox_id) return {};
+      const { db, user, settings } = await loadBuyerContext(this.dbHelpers, order.user_id);
+      const groupId = settings.group_id;
+      if (!groupId || !user?.roblox_id) return {};
 
       // A join request sent a moment ago is accepted here, so "join, come
       // back, press pay" works on the first try.
-      await admitUserJoinRequest(this.dbHelpers, user, groupId);
-      const eligibility = await checkVip(this.dbHelpers, user, groupId);
+      const eligibility = await checkBuyerVip(db, user, groupId);
       if (!eligibility.isMember) {
         return { joinRequired: true, groupUrl: `https://www.roblox.com/communities/${groupId}` };
       }
@@ -76,13 +69,10 @@ class PaymentController {
       }
 
       if (order.delivery_method !== 'group' && eligibility.eligible) {
-        const purchase = await checkPurchaseUnlock(this.dbHelpers, order.user_id);
-        if (purchase.unlocked) {
-          await new Promise((resolve, reject) => {
-            this.dbHelpers.switchOrderToGroup(order.id, (error) => (error ? reject(error) : resolve()));
-          });
-          console.log(`Order #${order.id} moved from ${order.delivery_method} to group payout before payment.`);
-        }
+        await new Promise((resolve, reject) => {
+          this.dbHelpers.switchOrderToGroup(order.id, (error) => (error ? reject(error) : resolve()));
+        });
+        console.log(`Order #${order.id} moved from ${order.delivery_method} to group payout before payment.`);
       }
       return {};
     } catch (error) {

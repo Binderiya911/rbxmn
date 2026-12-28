@@ -100,6 +100,10 @@ function setup({ row, payout, audit = null, member = true }) {
   vip = await t.run();
   assert.equal(vip.status, 'ready'); assert.equal(t.stored().source, 'payout_check');
 
+  // Roblox's yes beats our day count, whatever the date came from.
+  vip = await setup({ row: { joined_at: ago(3), source: 'audit_log' }, payout: 'Eligible' }).run();
+  assert.equal(vip.status, 'ready'); assert.equal(vip.eligible, true); assert.equal(vip.daysRemaining, 0);
+
   // Left and rejoined unnoticed: a wait with an end, not "ineligible".
   t = setup({ row: old, payout: 'PayoutRestricted', audit: ago(3) });
   vip = await t.run();
@@ -107,7 +111,7 @@ function setup({ row, payout, audit = null, member = true }) {
 
   // --- wording ---
   const { vipView } = await import('../public/js/common/vip.js');
-  const base = { requiredDays: 14, eligible: false, unlocksAt: null, membershipUnlocksAt: ago(-5) };
+  const base = { requiredDays: 14, eligible: false, unlocksAt: null };
   assert.equal(vipView({ ...base, status: 'ready', eligible: true }).tone, 'open');
   assert.equal(vipView({ ...base, status: 'ineligible' }).tone, 'blocked');
   assert.match(vipView({ ...base, status: 'waiting', unlocksAt: '2027-01-31T18:00:00Z' }).title, /2027\.02\.01/, 'Ulaanbaatar date');

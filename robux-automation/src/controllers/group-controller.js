@@ -1,6 +1,6 @@
-const { checkPurchaseUnlock } = require('../services/group-eligibility');
-const { checkVip } = require('../services/group-vip');
-const { admitUserJoinRequest } = require('../services/group-delivery');
+const { hasDeliveredOrder } = require('../services/group-eligibility');
+const { loadBuyerContext } = require('../services/buyer-context');
+const { checkBuyerVip } = require('../services/group-delivery');
 const { getMethodSwitches, isMethodEnabled } = require('../services/delivery-methods');
 const { messengerUrl, contactUrl } = require('../services/manual-route');
 const robuxSend = require('../services/robux-send');
@@ -12,24 +12,18 @@ async function fallbackRoute(dbHelpers) {
   return await isMethodEnabled(dbHelpers, 'gamepass') ? 'gamepass' : 'manual';
 }
 
-// What the storefront may know about a buyer's VIP: the group side (`status`)
-// and our own first-order rule together. `unlocksAt` is the later of the two
-// dates, and null while there is no honest date to give.
-function describeVip(vip, purchase) {
-  const dates = [vip.unlocksAt, purchase.unlocksAt];
-  const known = purchase.hasPurchase && dates.every(Boolean);
+// What the storefront may know about a buyer's VIP. Roblox's payout answer
+// decides (see group-vip.js); `hasPurchase` only words the payment notice.
+function describeVip(vip, hasPurchase) {
   return {
     status: vip.status,
-    eligible: vip.eligible && purchase.unlocked,
+    eligible: vip.eligible,
     isMember: vip.isMember,
     requiredDays: vip.requiredDays,
     daysRemaining: vip.daysRemaining,
-    membershipUnlocksAt: vip.unlocksAt,
     estimated: vip.estimated,
-    newUser: !purchase.unlocked,
-    hasPurchase: purchase.hasPurchase,
-    purchaseDaysRemaining: purchase.daysRemaining,
-    unlocksAt: known ? dates.sort((a, b) => new Date(b) - new Date(a))[0] : null
+    unlocksAt: vip.eligible ? null : vip.unlocksAt,
+    hasPurchase
   };
 }
 
@@ -41,18 +35,6 @@ function describeVip(vip, purchase) {
 class GroupController {
   constructor(dbHelpers) {
     this.dbHelpers = dbHelpers;
-  }
-
-  getSettingValue(key) {
-    return new Promise((resolve, reject) => {
-      this.dbHelpers.getSetting(key, (error, row) => (error ? reject(error) : resolve(row?.value || '')));
-    });
-  }
-
-  getUser(userId) {
-    return new Promise((resolve, reject) => {
-      this.dbHelpers.getUserById(userId, (error, row) => (error ? reject(error) : resolve(row)));
-    });
   }
 
   // Whether the Gamepass fallback can actually run for this session, and
@@ -87,7 +69,8 @@ class GroupController {
   // makes it as soon as a buyer is signed in, to show where their VIP stands.
   async getMembership(req, res) {
     try {
-      const groupId = await this.getSettingValue('group_id');
+      const { db, user, settings } = await loadBuyerContext(this.dbHelpers, req.session.userId);
+      const groupId = settings.group_id;
       if (!groupId) {
         return res.status(503).json({
           success: false,
@@ -95,27 +78,19 @@ class GroupController {
           error: 'Үйлчилгээ түр хугацаанд боломжгүй байна. Дэмжлэгтэй холбогдоно уу.'
         });
       }
-
-      const user = await this.getUser(req.session.userId);
       if (!user) {
         return res.status(404).json({ success: false, error: 'Хэрэглэгч олдсонгүй.' });
       }
 
       // A buyer who just pressed "join" on Roblox has a pending request, not a
-      // membership. Accept it now, so the 14-day clock starts this minute
-      // rather than whenever a group order happens to get polled.
-      await admitUserJoinRequest(this.dbHelpers, user, groupId);
-
-      const [vip, purchase] = await Promise.all([
-        checkVip(this.dbHelpers, user, groupId),
-        checkPurchaseUnlock(this.dbHelpers, user.id)
-      ]);
+      // membership. It is accepted now, so the clock starts this minute.
+      const vip = await checkBuyerVip(db, user, groupId);
 
       // The URL is only handed to someone who still needs it: a buyer who is
       // not a member yet and is being asked to join.
       res.json({
         success: true,
-        ...describeVip(vip, purchase),
+        ...describeVip(vip, await hasDeliveredOrder(db, user.id)),
         groupUrl: vip.isMember ? null : `https://www.roblox.com/communities/${groupId}`
       });
     } catch (error) {
@@ -130,43 +105,24 @@ class GroupController {
   // The three named methods the storefront offers, and what each needs.
   //
   //   gamepass  — Энгийн цэнэглэлт
-  //   group     — Шууд цэнэглэлт (VIP): always shown, but locked until the
-  //               first delivered order is 14 days old (`newUser`), the group
-  //               membership clock has matured, and Roblox itself says the
-  //               account can be paid (`status`, see group-vip.js)
+  //   group     — Шууд цэнэглэлт (VIP): always shown, open once Roblox
+  //               says the group can pay the account (`status`, group-vip.js)
   //   robuxSend — Админтай холбогдож шууд цэнэглэх (Robux Send): bot sends to
   //               a friend, capped
   //
   // Robux Send's friend check is not done here (it costs a Roblox call per
   // page load); the client asks /robux-send/status when the buyer picks it.
-  async describeMethods(req, user) {
-    const enabled = await getMethodSwitches(this.dbHelpers);
-    const gamepass = this.describeGamepassAvailability(req, enabled.gamepass);
-
-    const [purchase, groupId, usage, bot] = await Promise.all([
-      checkPurchaseUnlock(this.dbHelpers, user.id),
-      this.getSettingValue('group_id'),
-      robuxSend.getUsage(this.dbHelpers, user.id),
+  async describeMethods(req, { db, user, settings }) {
+    const groupId = settings.group_id;
+    const [enabled, usage, bot, group] = await Promise.all([
+      getMethodSwitches(db),
+      robuxSend.getUsage(db, user.id),
       new Promise((resolve, reject) => {
-        this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
-      })
+        db.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+      }),
+      this.describeGroup(db, user, groupId)
     ]);
-
-    let group = { visible: false };
-    if (groupId) {
-      try {
-        await admitUserJoinRequest(this.dbHelpers, user, groupId);
-        const vip = await checkVip(this.dbHelpers, user, groupId);
-        group = {
-          visible: true,
-          ...describeVip(vip, purchase),
-          groupUrl: `https://www.roblox.com/groups/${groupId}`
-        };
-      } catch (error) {
-        console.error('Group eligibility check failed:', error.message);
-        group = { visible: true, eligible: false, error: true, status: 'unknown', groupUrl: `https://www.roblox.com/groups/${groupId}` };
-      }
-    }
+    const gamepass = this.describeGamepassAvailability(req, enabled.gamepass);
 
     return {
       methods: {
@@ -185,6 +141,18 @@ class GroupController {
     };
   }
 
+  async describeGroup(db, user, groupId) {
+    if (!groupId) return { visible: false };
+    const groupUrl = `https://www.roblox.com/groups/${groupId}`;
+    try {
+      const vip = await checkBuyerVip(db, user, groupId);
+      return { visible: true, ...describeVip(vip, await hasDeliveredOrder(db, user.id)), groupUrl };
+    } catch (error) {
+      console.error('Group eligibility check failed:', error.message);
+      return { visible: true, eligible: false, error: true, status: 'unknown', groupUrl };
+    }
+  }
+
   // GET /order/eligibility — which fulfillment routes this buyer can use.
   //
   // `methods` is what the storefront's picker reads. `route` is the old
@@ -192,17 +160,17 @@ class GroupController {
   // Шуурхай is open, otherwise Robux Send if possible, otherwise gamepass.
   async getFulfillmentRoute(req, res) {
     try {
-      const user = await this.getUser(req.session.userId);
-      if (!user) {
+      const context = await loadBuyerContext(this.dbHelpers, req.session.userId);
+      if (!context.user) {
         return res.status(404).json({ success: false, error: 'Хэрэглэгч олдсонгүй.' });
       }
 
-      const { methods } = await this.describeMethods(req, user);
+      const { methods } = await this.describeMethods(req, context);
       const route = methods.group.visible && methods.group.eligible
         ? 'group'
         : methods.robuxSend.available
           ? 'robux_send'
-          : await fallbackRoute(this.dbHelpers);
+          : await fallbackRoute(context.db);
 
       res.json({
         success: true,

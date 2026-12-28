@@ -9,8 +9,9 @@ const path = require('path');
 dotenv.config({ path: path.join(__dirname, '../config/.env') });
 
 // Import middleware
-const { requireAdminAuth, adminLogin, adminRegister } = require('./middleware/admin-auth');
+const { requireAdminAuth, requireAdminPage, adminLogin, adminRegister } = require('./middleware/admin-auth');
 const { cspNonce, securityHeaders, permissionsPolicy, nonceStampedHtml } = require('./middleware/security-headers');
+const { registerAdminPage } = require('./middleware/admin-page');
 const { PostgresSessionStore } = require('./middleware/session-store');
 const { blockKnownScrapers, globalLimiter, GATEWAY_CALLBACK_PATHS: signedPaths } = require('./middleware/anti-scraping');
 
@@ -168,6 +169,9 @@ app.use(session({
     maxAge: SESSION_TTL_MS
   }
 }));
+
+// Behind the session, unlike every other page: only an admin may have it.
+registerAdminPage(app, requireAdminPage);
 
 // Crawlers are told to stay out of everything but the storefront itself.
 app.get('/robots.txt', (req, res) => {

@@ -31,23 +31,33 @@ const notSignedIn = (res) => res.status(401).json({ success: false, error: 'Ад
 // dashboard gets a 401 on its next call — and what lets a role change apply
 // without waiting for a session to expire. Sets req.admin = { id, username,
 // role } for the handlers behind it.
-function requireAdminAuth(req, res, next) {
-  const adminId = req.session && req.session.adminId;
-  if (!adminId) return notSignedIn(res);
+function adminGate(refuse) {
+  return (req, res, next) => {
+    const adminId = req.session && req.session.adminId;
+    if (!adminId) return refuse(res);
 
-  dbHelpers.getAdminById(adminId, (error, admin) => {
-    if (error) {
-      console.error('Admin auth lookup failed:', error.message);
-      return res.status(500).json({ success: false, error: 'Админ шалгаж чадсангүй.' });
-    }
-    if (!admin) {
-      // Account removed while signed in: end the session outright.
-      return req.session.destroy(() => notSignedIn(res));
-    }
-    req.admin = { id: admin.id, username: admin.username, role: admin.role || 'admin' };
-    next();
-  });
+    dbHelpers.getAdminById(adminId, (error, admin) => {
+      if (error) {
+        console.error('Admin auth lookup failed:', error.message);
+        return res.status(500).json({ success: false, error: 'Админ шалгаж чадсангүй.' });
+      }
+      if (!admin) {
+        // Account removed while signed in: end the session outright.
+        return req.session.destroy(() => refuse(res));
+      }
+      req.admin = { id: admin.id, username: admin.username, role: admin.role || 'admin' };
+      next();
+    });
+  };
 }
+
+const requireAdminAuth = adminGate(notSignedIn);
+
+// The same check for the dashboard page: a browser is sent to sign in.
+const requireAdminPage = adminGate((res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, '/admin-login');
+});
 
 // Owner-only routes: creating and removing admin accounts.
 function requireOwner(req, res, next) {
@@ -125,6 +135,7 @@ async function adminRegister(username, password) {
 
 module.exports = {
   requireAdminAuth,
+  requireAdminPage,
   requireOwner,
   adminLogin,
   adminRegister

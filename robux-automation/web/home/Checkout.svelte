@@ -112,7 +112,7 @@
 						<button type="button" class="lp-link" disabled={checkout.vipState === 'checking'} onclick={() => checkout.loadVip()}>{checkout.vipState === 'checking' ? 'Шалгаж байна…' : 'Дахин шалгах'}</button>
 					{/if}
 				{:else}
-					<strong>Админы оролцоогүй шууд цэнэглэлт.</strong> Анхны цэнэглэлт дууссанаас хойш {days} хоног өнгөрч, группт {days} хоног гишүүн байхад нээгдэнэ.
+					<strong>Админы оролцоогүй шууд цэнэглэлт.</strong> Группт {days} хоног гишүүн байхад нээгдэнэ.
 					{#if checkout.vipState === 'error'}
 						<button type="button" class="lp-link" onclick={() => checkout.loadVip()}>Таны эрхийг шалгаж чадсангүй. Дахин шалгах</button>
 					{/if}

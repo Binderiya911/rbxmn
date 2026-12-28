@@ -6,7 +6,7 @@
 >
 > [Миний захиалга](https://rbx.mn/app#orders) хэсгээс төлбөр, хүргэлтээ шалгаарай. Мөнгө суутгагдсан бол дахин төлөх хэрэггүй. Game Pass зарагдсаны дараа Robux [Pending](https://www.roblox.com/transactions) хэсэгт ойролцоогоор 5 хоног хүлээгдэнэ.
 >
-> Анхны цэнэглэлт дууссанаас хойш 14 хоног өнгөрч, группт 14 хоног гишүүн болсон бол VIP шууд цэнэглэлт нээгдэнэ. Админд бичих шаардлагагүй. Өөр аккаунт цэнэглэх бол «Өөр аккаунт цэнэглэх» дээр дараарай. Аккаунт бүрийн VIP эрх тусдаа.
+> Манай Roblox группт 14 хоног гишүүн болсон бол VIP шууд цэнэглэлт нээгдэнэ. Админд бичих шаардлагагүй. Өөр аккаунт цэнэглэх бол «Өөр аккаунт цэнэглэх» дээр дараарай. Аккаунт бүрийн VIP эрх тусдаа.
 
 If someone selected Robux Send, direct them to the instructions on the paid order. For payment problems ask for the order code, then check the merchant record before suggesting another payment. Never request a password or a one-time code.
 

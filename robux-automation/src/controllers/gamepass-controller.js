@@ -6,7 +6,6 @@ const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating 
 const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
-const { checkPurchaseUnlock } = require('../services/group-eligibility');
 const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
@@ -552,19 +551,6 @@ class GamePassController {
         return res.status(503).json({
           success: false,
           error: 'Үйлчилгээ түр хугацаанд боломжгүй байна. Дэмжлэгтэй холбогдоно уу.'
-        });
-      }
-
-      // Шууд (group payout) is not for new accounts: it opens once this
-      // account's first delivered order on our site is 14 days old.
-      const purchase = await checkPurchaseUnlock(this.dbHelpers, req.session.userId);
-      if (!purchase.unlocked) {
-        return res.status(403).json({
-          success: false,
-          error: purchase.hasPurchase
-            ? `Шууд цэнэглэлт ${purchase.daysRemaining} хоногийн дараа нээгдэнэ. Одоохондоо өөр аргаар захиална уу.`
-            : `Шууд цэнэглэлт шинэ хэрэглэгчид боломжгүй. Энэ аккаунтаар манай сайтаас Robux авснаас хойш ${purchase.requiredDays} хоногийн дараа нээгдэнэ.`,
-          reason: 'first_order'
         });
       }
 
