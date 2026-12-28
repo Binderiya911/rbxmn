@@ -31,6 +31,9 @@ module.exports = function applyIdentitySchema(db) {
   //   'open_cloud' — read from Open Cloud's membership createTime, which is
   //                  the real join date even for someone who joined long
   //                  before we first saw them.
+  //   'audit_log'  — read from the group's audit log; equally real.
+  //   'payout_check' — Roblox confirmed the account can be paid, so the wait
+  //                  is over. joined_at is only "long enough ago".
   //   'observed'   — a guess. They were already a member the first time we
   //                  looked and Open Cloud could not be reached, so joined_at
   //                  is when we noticed rather than when they joined. That is

@@ -53,15 +53,65 @@ function recordAcceptedJoin(dbHelpers, userId, robloxId, groupId) {
 //   observed    — a guess. They were already a member when we first looked,
 //                 and we dated the clock from that moment.
 //   open_cloud  — the real join date, read from Open Cloud.
+//   audit_log   — the real join date, read from the group's audit log.
+//   payout_check — Roblox said the account can be paid, so the wait is over;
+//                 the date itself is not real. See group-vip.js.
 //   accepted    — we let them in ourselves, so we watched it happen.
 //
 // Only `observed` is ever overwritten. See correctObservedJoinDate.
-const SOURCE = { OBSERVED: 'observed', OPEN_CLOUD: 'open_cloud', ACCEPTED: 'accepted' };
+const SOURCE = {
+  OBSERVED: 'observed',
+  OPEN_CLOUD: 'open_cloud',
+  AUDIT_LOG: 'audit_log',
+  PAYOUT_CHECK: 'payout_check',
+  ACCEPTED: 'accepted'
+};
+
+// The real join date, from the audit log and Open Cloud together. If both
+// answer, the later one wins: someone who left and rejoined must not be
+// credited with their first membership. Null when neither knows.
+//
+// Remembered briefly, "don't know" included: the delivery poller asks for the
+// same account every 90 seconds, and the audit log is several pages.
+const JOIN_DATE_TTL_MS = 10 * 60 * 1000;
+const joinDateCache = new Map();
+const joinDateKey = (groupId, robloxId) => `${groupId}:${robloxId}`;
+
+async function readAuditLogJoinDate(dbHelpers, groupId, robloxId) {
+  try {
+    const bot = await new Promise((resolve, reject) => {
+      dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+    });
+    return bot?.cookie ? await RobloxGroup.getAuditLogJoinDate(groupId, robloxId, bot.cookie) : null;
+  } catch (error) {
+    console.warn('Could not look up the bot for the audit log:', error.message);
+    return null;
+  }
+}
+
+async function lookupJoinDate(dbHelpers, groupId, robloxId) {
+  const key = joinDateKey(groupId, robloxId);
+  const cached = joinDateCache.get(key);
+  if (cached && Date.now() - cached.at < JOIN_DATE_TTL_MS) return cached.found;
+
+  const [audit, cloud] = await Promise.all([
+    readAuditLogJoinDate(dbHelpers, groupId, robloxId),
+    fetchGroupJoinDate(groupId, robloxId)
+  ]);
+  const found = [
+    audit && { joinedAt: audit, source: SOURCE.AUDIT_LOG },
+    cloud && { joinedAt: cloud, source: SOURCE.OPEN_CLOUD }
+  ].filter(Boolean).sort((a, b) => new Date(b.joinedAt) - new Date(a.joinedAt))[0] || null;
+
+  if (joinDateCache.size > 5000) joinDateCache.clear();
+  joinDateCache.set(key, { at: Date.now(), found });
+  return found;
+}
 
 // The true join date if Roblox will tell us, otherwise the conservative one.
 //
-// Open Cloud knows when a membership was created; the classic API this
-// service used to rely on does not. When the lookup works the customer gets
+// Open Cloud and the audit log know when a membership was created; the classic
+// API this service used to rely on does not. When the lookup works the customer gets
 // credit for the time they have actually been in the group — which for
 // someone who joined long before they ever ordered is the difference between
 // paying out now and making them wait another fourteen days for no reason.
@@ -69,11 +119,9 @@ const SOURCE = { OBSERVED: 'observed', OPEN_CLOUD: 'open_cloud', ACCEPTED: 'acce
 // A failed lookup is not an error. It falls back to today, which is the
 // behaviour this function replaced, and is safe in the only direction that
 // matters: it delays a payout instead of issuing one Roblox would refuse.
-async function resolveJoinDate(groupId, robloxId) {
-  const actual = await fetchGroupJoinDate(groupId, robloxId);
-  return actual
-    ? { joinedAt: actual, source: SOURCE.OPEN_CLOUD }
-    : { joinedAt: new Date().toISOString(), source: SOURCE.OBSERVED };
+async function resolveJoinDate(dbHelpers, groupId, robloxId) {
+  return await lookupJoinDate(dbHelpers, groupId, robloxId)
+    || { joinedAt: new Date().toISOString(), source: SOURCE.OBSERVED };
 }
 
 // Upgrades a previously guessed clock once Roblox can confirm the real date.
@@ -89,12 +137,13 @@ async function resolveJoinDate(groupId, robloxId) {
 async function correctGuessedJoinDate(dbHelpers, membership, groupId, robloxId) {
   if (!membership || membership.source !== SOURCE.OBSERVED) return membership;
 
-  const actual = await fetchGroupJoinDate(groupId, robloxId);
-  if (!actual) return membership;
+  const found = await lookupJoinDate(dbHelpers, groupId, robloxId);
+  if (!found) return membership;
+  const { joinedAt: actual, source } = found;
 
   const corrected = await new Promise((resolve, reject) => {
     dbHelpers.correctObservedJoinDate(
-      membership.user_id, groupId, actual, SOURCE.OPEN_CLOUD,
+      membership.user_id, groupId, actual, source,
       (error, result) => (error ? reject(error) : resolve(result))
     );
   });
@@ -103,9 +152,9 @@ async function correctGuessedJoinDate(dbHelpers, membership, groupId, robloxId) 
 
   console.log(
     `Group clock corrected for user ${membership.user_id}: `
-    + `${membership.joined_at} -> ${actual} (from Open Cloud).`
+    + `${membership.joined_at} -> ${actual} (${source}).`
   );
-  return { ...membership, joined_at: actual, source: SOURCE.OPEN_CLOUD };
+  return { ...membership, joined_at: actual, source };
 }
 
 // Checks Roblox for current membership and makes sure the local clock exists.
@@ -122,6 +171,7 @@ async function syncMembership(dbHelpers, user, groupId) {
   const existing = await getMembershipRow(dbHelpers, user.id, groupId);
 
   if (!isMember) {
+    joinDateCache.delete(joinDateKey(groupId, user.roblox_id));
     // Not a member. Any existing row is stale (they left), and leaving it in
     // place would let someone bank 14 days, leave, rejoin and pay out
     // immediately. Clear it so the clock restarts on their next join.
@@ -134,7 +184,7 @@ async function syncMembership(dbHelpers, user, groupId) {
   }
 
   if (!existing) {
-    const { joinedAt, source } = await resolveJoinDate(groupId, user.roblox_id);
+    const { joinedAt, source } = await resolveJoinDate(dbHelpers, groupId, user.roblox_id);
     await recordMembership(dbHelpers, user.id, user.roblox_id, groupId, joinedAt, source);
     return { isMember: true, membership: await getMembershipRow(dbHelpers, user.id, groupId) };
   }
@@ -201,7 +251,7 @@ async function checkPurchaseUnlock(dbHelpers, userId) {
     dbHelpers.getFirstCompletedOrderAt(userId, (error, value) => (error ? reject(error) : resolve(value)));
   });
   if (!firstAt) {
-    return { unlocked: false, hasPurchase: false, requiredDays, daysRemaining: requiredDays };
+    return { unlocked: false, hasPurchase: false, requiredDays, daysRemaining: requiredDays, unlocksAt: null };
   }
   const elapsed = daysSince(firstAt);
   const unlocked = elapsed >= requiredDays;
@@ -209,6 +259,7 @@ async function checkPurchaseUnlock(dbHelpers, userId) {
     unlocked,
     hasPurchase: true,
     requiredDays,
+    unlocksAt: new Date(new Date(firstAt).getTime() + requiredDays * MS_PER_DAY).toISOString(),
     daysRemaining: unlocked ? 0 : Math.max(1, Math.ceil(requiredDays - elapsed))
   };
 }
@@ -222,6 +273,8 @@ module.exports = {
   recordAcceptedJoin,
   resolveJoinDate,
   correctGuessedJoinDate,
+  lookupJoinDate,
+  recordMembership,
   getRequiredDays,
   daysSince
 };

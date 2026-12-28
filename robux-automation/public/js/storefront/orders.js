@@ -15,6 +15,7 @@
 // This module fetches both, renders them as one list, filters it by what
 // state things are in, and opens any row into its full record.
 
+import { vipView } from '../common/vip.js';
 import { $, escapeHtml, renderLoading, renderEmpty, renderError } from '../common/dom.js';
 import { request } from '../common/api.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
@@ -217,14 +218,8 @@ function renderList() {
 function unlockLine() {
   const group = state.methods?.group;
   if (!group?.visible) return '';
-  if (group.eligible) return '✓ VIP · Админы оролцоогүй шууд цэнэглэх эрх нээлттэй.';
-  const days = Number(group.requiredDays ?? 14);
-  if (group.newUser) return group.hasPurchase
-    ? `VIP · Анхны цэнэглэлтийн хугацаанаас ${group.purchaseDaysRemaining} хоног үлдлээ. Группт ${days} хоног гишүүн байх шаардлагатай.`
-    : `VIP · Анхны цэнэглэлт болон группийн гишүүнчлэл тус бүр ${days} хоног болсон үед нээгдэнэ.`;
-  if (group.error) return 'VIP · Группийн гишүүнчлэлийг шалгаж чадсангүй.';
-  return group.isMember ? `VIP · Группийн гишүүнчлэлд ${group.daysRemaining} хоног үлдлээ.`
-    : `VIP · Манай группт нэгдээд ${days} хоногийн дараа нээгдэнэ.`;
+  const view = vipView(group);
+  return `${view.badge} · ${view.title} ${view.text}`;
 }
 
 // The summary above the list: totals, the order still open, and Шууд status.

@@ -1,4 +1,5 @@
-const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
+const { checkPurchaseUnlock } = require('../services/group-eligibility');
+const { checkVip } = require('../services/group-vip');
 const { admitUserJoinRequest } = require('../services/group-delivery');
 const { getMethodSwitches, isMethodEnabled } = require('../services/delivery-methods');
 const { messengerUrl, contactUrl } = require('../services/manual-route');
@@ -9,6 +10,27 @@ const robuxSend = require('../services/robux-send');
 // has no precondition at all — see services/manual-route.js.
 async function fallbackRoute(dbHelpers) {
   return await isMethodEnabled(dbHelpers, 'gamepass') ? 'gamepass' : 'manual';
+}
+
+// What the storefront may know about a buyer's VIP: the group side (`status`)
+// and our own first-order rule together. `unlocksAt` is the later of the two
+// dates, and null while there is no honest date to give.
+function describeVip(vip, purchase) {
+  const dates = [vip.unlocksAt, purchase.unlocksAt];
+  const known = purchase.hasPurchase && dates.every(Boolean);
+  return {
+    status: vip.status,
+    eligible: vip.eligible && purchase.unlocked,
+    isMember: vip.isMember,
+    requiredDays: vip.requiredDays,
+    daysRemaining: vip.daysRemaining,
+    membershipUnlocksAt: vip.unlocksAt,
+    estimated: vip.estimated,
+    newUser: !purchase.unlocked,
+    hasPurchase: purchase.hasPurchase,
+    purchaseDaysRemaining: purchase.daysRemaining,
+    unlocksAt: known ? dates.sort((a, b) => new Date(b) - new Date(a))[0] : null
+  };
 }
 
 // The buyer-facing side of the membership clock. Its whole reason for
@@ -61,13 +83,15 @@ class GroupController {
 
   // GET /group/membership — checks Roblox live and returns the countdown.
   // Also the call that starts the clock for someone who joined on their own,
-  // since checkEligibility records a membership it hasn't seen before.
+  // since checkVip records a membership it hasn't seen before. The storefront
+  // makes it as soon as a buyer is signed in, to show where their VIP stands.
   async getMembership(req, res) {
     try {
       const groupId = await this.getSettingValue('group_id');
       if (!groupId) {
         return res.status(503).json({
           success: false,
+          reason: 'group_not_configured',
           error: 'Үйлчилгээ түр хугацаанд боломжгүй байна. Дэмжлэгтэй холбогдоно уу.'
         });
       }
@@ -82,17 +106,17 @@ class GroupController {
       // rather than whenever a group order happens to get polled.
       await admitUserJoinRequest(this.dbHelpers, user, groupId);
 
-      const eligibility = await checkEligibility(this.dbHelpers, user, groupId);
+      const [vip, purchase] = await Promise.all([
+        checkVip(this.dbHelpers, user, groupId),
+        checkPurchaseUnlock(this.dbHelpers, user.id)
+      ]);
 
       // The URL is only handed to someone who still needs it: a buyer who is
       // not a member yet and is being asked to join.
       res.json({
         success: true,
-        isMember: eligibility.isMember,
-        eligible: eligibility.eligible,
-        requiredDays: eligibility.requiredDays,
-        daysRemaining: eligibility.daysRemaining,
-        groupUrl: eligibility.isMember ? null : `https://www.roblox.com/communities/${groupId}`
+        ...describeVip(vip, purchase),
+        groupUrl: vip.isMember ? null : `https://www.roblox.com/communities/${groupId}`
       });
     } catch (error) {
       console.error('Get group membership error:', error);
@@ -106,10 +130,10 @@ class GroupController {
   // The three named methods the storefront offers, and what each needs.
   //
   //   gamepass  — Энгийн цэнэглэлт
-  //   group     — Шууд цэнэглэлт: always shown, but greyed out for new
-  //               accounts until their first delivered order is 14 days old
-  //               (`newUser`), then locked with a countdown until the group
-  //               membership clock matures
+  //   group     — Шууд цэнэглэлт (VIP): always shown, but locked until the
+  //               first delivered order is 14 days old (`newUser`), the group
+  //               membership clock has matured, and Roblox itself says the
+  //               account can be paid (`status`, see group-vip.js)
   //   robuxSend — Админтай холбогдож шууд цэнэглэх (Robux Send): bot sends to
   //               a friend, capped
   //
@@ -129,37 +153,22 @@ class GroupController {
     ]);
 
     let group = { visible: false };
-    let eligibility = null;
-    if (groupId && !purchase.unlocked) {
-      // No Roblox call: nothing about the group matters until this opens.
-      group = {
-        visible: true,
-        eligible: false,
-        newUser: true,
-        hasPurchase: purchase.hasPurchase,
-        requiredDays: purchase.requiredDays,
-        purchaseDaysRemaining: purchase.daysRemaining
-      };
-    } else if (groupId) {
+    if (groupId) {
       try {
         await admitUserJoinRequest(this.dbHelpers, user, groupId);
-        eligibility = await checkEligibility(this.dbHelpers, user, groupId);
+        const vip = await checkVip(this.dbHelpers, user, groupId);
         group = {
           visible: true,
-          eligible: eligibility.eligible,
-          isMember: eligibility.isMember,
-          requiredDays: eligibility.requiredDays,
-          daysRemaining: eligibility.daysRemaining,
+          ...describeVip(vip, purchase),
           groupUrl: `https://www.roblox.com/groups/${groupId}`
         };
       } catch (error) {
         console.error('Group eligibility check failed:', error.message);
-        group = { visible: true, eligible: false, error: true, groupUrl: `https://www.roblox.com/groups/${groupId}` };
+        group = { visible: true, eligible: false, error: true, status: 'unknown', groupUrl: `https://www.roblox.com/groups/${groupId}` };
       }
     }
 
     return {
-      eligibility,
       methods: {
         gamepass: { ...gamepass, available: gamepass.available && !gamepass.disabled },
         group,

@@ -6,7 +6,8 @@ const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating 
 const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
-const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
+const { checkPurchaseUnlock } = require('../services/group-eligibility');
+const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
 const robuxSend = require('../services/robux-send');
@@ -574,13 +575,17 @@ class GamePassController {
       const user = await new Promise((resolve, reject) => {
         this.dbHelpers.getUserById(req.session.userId, (error, row) => (error ? reject(error) : resolve(row)));
       });
-      const eligibility = await checkEligibility(this.dbHelpers, user, groupId);
+      const eligibility = await checkVip(this.dbHelpers, user, groupId);
       if (!eligibility.eligible) {
         return res.status(403).json({
           success: false,
           // Neither branch names the delivery route. What the buyer can act on
           // is the wait, so the wait is all they are told.
-          error: eligibility.isMember
+          error: eligibility.status === 'ineligible'
+            ? VIP_INELIGIBLE_MESSAGE
+            : eligibility.status === 'unknown'
+            ? 'VIP эрхийг Roblox дээр шалгаж чадсангүй. Түр хүлээгээд дахин оролдоно уу.'
+            : eligibility.isMember
             ? `Таны аккаунт бэлэн болоход ${eligibility.daysRemaining} хоног үлдлээ.`
             : `Таны аккаунт хараахан бэлэн болоогүй байна. ${eligibility.requiredDays} хоногийн дараа захиалга үүсгэх боломжтой болно.`,
           reason: eligibility.reason,

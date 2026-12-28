@@ -778,6 +778,79 @@ class RobloxGroup {
       return Number.isNaN(at) ? false : at >= cutoff;
     });
   }
+
+  // Whether Roblox would let the group pay this account, without paying it:
+  // 'Eligible', 'NotInGroup' or 'PayoutRestricted'. The last is what the group
+  // page shows as "Ineligible for the group payout" — too new to the group, or
+  // restricted for a reason Roblox does not give.
+  //
+  // Read-only: a GET that names a user and no amount. Returns null when Roblox
+  // does not answer, which is "we don't know" and never "no".
+  static async getPayoutEligibility(groupId, robloxUserId, cookie) {
+    try {
+      const response = await withRetry(() => axios.get(
+        `${ECONOMY_URL}/${encodeURIComponent(groupId)}/users-payout-eligibility`,
+        {
+          headers: cookieHeader(cookie),
+          params: { userIds: String(robloxUserId) },
+          timeout: REQUEST_TIMEOUT_MS
+        }
+      ), { attempts: 2 });
+      const status = response.data?.usersGroupPayoutEligibility?.[String(robloxUserId)];
+      return ['Eligible', 'NotInGroup', 'PayoutRestricted'].includes(status) ? status : null;
+    } catch (error) {
+      console.warn(
+        `Could not read payout eligibility in group ${groupId}:`,
+        error.response?.status || error.message
+      );
+      return null;
+    }
+  }
+
+  // When this account last joined, from the group's audit log. The bot's role
+  // needs the "view audit log" permission; without it this returns null.
+  //
+  // Two kinds of entry record a join. JoinGroup is written by the joiner, so it
+  // can be filtered to them. AcceptJoinRequest is written by whoever approved
+  // the request, with the joiner in its description, so recent pages have to be
+  // read. The later of the two is the membership they have now.
+  static async getAuditLogJoinDate(groupId, robloxUserId, cookie) {
+    const target = String(robloxUserId);
+    const read = async (params) => (await withRetry(() => axios.get(
+      `${GROUPS_URL}/${encodeURIComponent(groupId)}/audit-log`,
+      { headers: cookieHeader(cookie), params: { sortOrder: 'Desc', ...params }, timeout: REQUEST_TIMEOUT_MS }
+    ), { attempts: 2 })).data || {};
+
+    try {
+      const joined = async () => {
+        const page = await read({ actionType: 'JoinGroup', userId: target, limit: 10 });
+        return (page.data || []).find((entry) => String(entry.actor?.user?.userId) === target)?.created;
+      };
+      const accepted = async () => {
+        let cursor;
+        for (let pages = 0; pages < 3; pages += 1) {
+          const page = await read({ actionType: 'AcceptJoinRequest', limit: 100, ...(cursor && { cursor }) });
+          const entry = (page.data || []).find((item) => String(item.description?.TargetId) === target);
+          if (entry) return entry.created;
+          cursor = page.nextPageCursor;
+          if (!cursor) return null;
+        }
+        return null;
+      };
+
+      const times = (await Promise.all([joined(), accepted()]))
+        .map((value) => new Date(value || NaN).getTime())
+        // Same sanity limits as the Open Cloud lookup.
+        .filter((time) => time >= Date.UTC(2006, 0, 1) && time <= Date.now());
+      return times.length ? new Date(Math.max(...times)).toISOString() : null;
+    } catch (error) {
+      console.warn(
+        `Could not read the audit log of group ${groupId}:`,
+        error.response?.status || error.message
+      );
+      return null;
+    }
+  }
 }
 
 module.exports = RobloxGroup;
