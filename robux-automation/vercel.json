@@ -7,6 +7,18 @@
       "memory": 1024
     }
   },
+  "redirects": [
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/:page([\\w-]+)\\.html",
+      "destination": "/:page",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

@@ -34,6 +34,21 @@ async function run() {
     fs.rmSync(root, { recursive: true, force: true });
   }
 
+  // Vercel serves files in public/ before calling the app, so /admin.html would
+  // arrive raw: no real stylesheet names, no security headers. Every page must
+  // be redirected to the address the app answers.
+  const publicDir = path.join(__dirname, '../public');
+  const { redirects } = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'));
+  const target = (url) => {
+    const rule = redirects.find(({ source }) => new RegExp(`^${source.replace(/:\w+(?=\()/g, '')}$`).test(url));
+    return rule?.destination.replace(':page', url.slice(1, -'.html'.length));
+  };
+  assert.equal(target('/index.html'), '/');
+  fs.readdirSync(publicDir).filter((file) => file.endsWith('.html') && file !== 'index.html').forEach((file) => {
+    assert.equal(target(`/${file}`), `/${file.slice(0, -'.html'.length)}`, `${file} must be redirected`);
+  });
+  assert.equal(target('/js/admin/main.js'), undefined);
+
   const cache = createCatalogCache(1000);
   let reads = 0;
   const load = (done) => done(null, (reads += 1));

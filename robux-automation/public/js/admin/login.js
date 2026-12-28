@@ -20,7 +20,7 @@ $('login-form').addEventListener('submit', async (event) => {
     }), 'Хэрэглэгчийн нэр эсвэл нууц үг буруу байна.');
 
     showResult($('login-result'), 'Нэвтэрлээ. Удирдлагын хэсгийг нээж байна…');
-    window.location.assign('/admin.html');
+    window.location.assign('/admin');
   } catch (error) {
     showResult($('login-result'), error.message, true);
     setLoading(button, false);
