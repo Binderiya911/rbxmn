@@ -9,7 +9,7 @@ import { confirmTopup, rememberCheckout } from './confirm-topup.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber } from '../common/format.js';
 import { state } from './state.js';
-import { orderBlockedReason, gameGuideNeeded, openGameGuide, loadExperienceReadiness, loadFulfillmentRoute } from './fulfilment.js';
+import { orderBlockedReason, gameGuideNeeded, openGameGuide, useCheckedGame, loadExperienceReadiness, loadFulfillmentRoute } from './fulfilment.js';
 import { loadProfile, renderLevel } from './profile.js';
 import { statusView, isSending, QUICK_CHECKS, SENDING_TEXT } from './order-status-view.js';
 import { selectTab } from './tabs.js';
@@ -254,7 +254,7 @@ export function initOrder() {
     }
     const guide = gameGuideNeeded();
     if (guide) {
-      openGameGuide({ ...guide, payAdmin });
+      openGameGuide({ ...guide, payAdmin, proceed: orderOnCheckedGame });
       return;
     }
     const blocked = orderBlockedReason();
@@ -268,7 +268,7 @@ export function initOrder() {
       await placeOrder(state.method);
     } catch (error) {
       // No pass, or one the bot cannot see: offer to pay and leave it to an admin.
-      if (['bot_cannot_see', 'pass_failed'].includes(error.data?.reason)) openGameGuide({ failed: true, payAdmin });
+      if (['bot_cannot_see', 'pass_failed'].includes(error.data?.reason)) openGameGuide({ reason: error.message, payAdmin });
       else showResult($('create-result'), error.message, true);
       // Most likely the experience changed on Roblox since we last looked;
       // redraw the checklist from what Roblox says now.
@@ -303,3 +303,9 @@ async function placeOrder(method) {
 }
 
 const payAdmin = () => placeOrder('manual');
+
+// The guide found everything in place, so the order they wanted goes ahead.
+async function orderOnCheckedGame(universeId) {
+  await useCheckedGame(universeId);
+  $('create-order-btn').click();
+}

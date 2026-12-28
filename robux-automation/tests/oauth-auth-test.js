@@ -420,6 +420,7 @@ async function runGamePassOrderChecks() {
     getActiveOrderForUser(userId, callback) { callback(null, null); },
     isPaymentReferenceTaken(reference, callback) { callback(null, false); },
     getActiveSellerBot(callback) { callback(null, { cookie: 'bot-cookie', roblox_id: '1' }); },
+    getUserById(id, callback) { callback(null, { id, roblox_id: null }); },
     createGamePassOrder(...args) {
       const callback = args.pop();
       storedOrder = args;
@@ -542,7 +543,7 @@ async function runGamePassOrderChecks() {
   assert.equal(ambiguousResponse.statusCode, 400);
   assert.equal(ambiguousResponse.body.reason, 'universe_required');
 
-  // The experience has to be public and rated 16+ before a pass is created on
+  // The experience has to be open to the bot and rated 16+ before a pass is created on
   // it. Each refusal must happen before Roblox is asked to create anything.
   const readySession = {
     userId: 7,
@@ -550,9 +551,11 @@ async function runGamePassOrderChecks() {
     robloxAccessTokenExpiresAt: Date.now() + 60_000,
     authorizedUniverseIds: ['3828411582']
   };
+  // A private game is as good, once the bot may enter it (game-setup-test.js).
+  RobloxGroup.getPlayability = async () => ({ status: 'PrivateGame', playable: universeState.visibility === 'PUBLIC' });
   const notReadyCases = [
-    [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_17_PLUS' }, ['public']],
-    [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_UNSPECIFIED' }, ['public', 'age']],
+    [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_17_PLUS' }, ['access']],
+    [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_UNSPECIFIED' }, ['access', 'age']],
     // Public but rated too young: a pass on it cannot be bought from the Store tab.
     [{ visibility: 'PUBLIC', ageRating: 'AGE_RATING_13_PLUS' }, ['age']],
     [{ visibility: 'PUBLIC', ageRating: 'AGE_RATING_UNSPECIFIED' }, ['age']]

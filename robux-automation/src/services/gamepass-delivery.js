@@ -248,4 +248,5 @@ async function attemptGamePassDelivery(dbHelpers, RobloxAuth, order) {
   return outcome;
 }
 
-module.exports = { botSeesPass, deliverGamePass, deliveryDetails, attemptGamePassDelivery };
+module.exports = {
+  activeBot, botSeesPass, deliverGamePass, deliveryDetails, attemptGamePassDelivery };

@@ -10,6 +10,7 @@ import { statusView, isOpen, isSending, QUICK_CHECKS } from '../../../public/js/
 import { takeIntent, rememberIntent } from '../../../public/js/storefront/topup.js';
 import { vipView, vipMaxText } from '../../../public/js/common/vip.js';
 import { quoteRobux, parseAmount, fruitById } from '../../../public/js/common/shop.mjs';
+import type { Problem } from '../../shared/game-steps';
 export const RETURN_PATH = '/#checkout';
 
 export type Package = NonNullable<ReturnType<typeof quoteRobux>>;
@@ -177,7 +178,7 @@ class Checkout {
   private stopJoinWatch: (() => void) | null = null;
   joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
   /** What the pending route still needs from the buyer's own game. */
-  gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; message: string } | { kind: 'admin'; failed: boolean } | null>(null);
+  gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; problems: Problem[] } | { kind: 'admin'; reason: string | null } | null>(null);
   /** Our Facebook page, for admin-delivered orders once paid. */
   contactUrl = $state<string | null>(null);
 
@@ -540,6 +541,15 @@ class Checkout {
       switchAccount: () => this.switchAccount() });
   }
 
+  /** The steps are done and checked: this is the game to deliver on. */
+  useGame(universeId: string) {
+    this.gamePrompt = null;
+    this.universeId = universeId;
+    if (!this.access) return;
+    this.access.pending.needsGame = false;
+    if (!this.access.pending.universeIds?.includes(universeId)) this.access.pending.universeIds = [universeId];
+  }
+
   /** They could not get the game or pass ready: pay now, an admin does it. */
   async payAdminSetup() {
     await this.pay(true);
@@ -566,11 +576,11 @@ class Checkout {
   }
 
   /** Opens whatever helps with a refused game pass. False if nothing does. */
-  private explain(error: Error & { data?: { reason?: string } }) {
+  private explain(error: Error & { data?: { reason?: string; problems?: Problem[] } }) {
     const reason = error.data?.reason || '';
-    if (reason === 'experience_not_ready') this.gamePrompt = { kind: 'setup', message: error.message };
+    if (reason === 'experience_not_ready') this.gamePrompt = { kind: 'setup', problems: error.data?.problems || [] };
     else if (reason === 'no_authorized_universe') this.gamePrompt = { kind: 'select' };
-    else if (['bot_cannot_see', 'pass_failed'].includes(reason) && this.contactUrl) this.gamePrompt = { kind: 'admin', failed: true };
+    else if (['bot_cannot_see', 'pass_failed'].includes(reason) && this.contactUrl) this.gamePrompt = { kind: 'admin', reason: error.message };
     else return false;
     return true;
   }

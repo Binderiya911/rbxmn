@@ -34,11 +34,10 @@ export const state = {
   // which is a different situation from a buyer who granted no experience:
   // nothing the buyer does reopens it.
   gamepassDisabled: false,
-  // Per granted experience: is it public and rated high enough to carry a
-  // pass? Keyed by universe id, filled from /gamepass/readiness. Advisory —
+  // Per granted experience: can the bot enter it, and is it rated high enough
+  // to carry a pass? Keyed by universe id, filled from /gamepass/readiness. Advisory —
   // the server re-checks at order time.
   experienceReadiness: {},
-  requiredAge: 16,
 
   // Catalogue, and which entry the Buy tab's picker has selected. There is
   // no gift equivalent: a gift card takes a typed amount, not a package.

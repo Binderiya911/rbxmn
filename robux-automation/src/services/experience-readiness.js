@@ -1,17 +1,18 @@
 // Whether a buyer's experience can carry a Game Pass that we are able to buy.
 //
-// A pass can only be bought from its experience's Store tab when that
-// experience is public AND age-rated 16+ (confirmed by hand, 2026-11-18).
+// The bot has to be able to enter the game — because it is public, or because
+// the owner made the bot an early tester — and the game has to be rated 16+
+// (public confirmed by hand 2026-11-18, private with a tester 2026-12-28).
 //
 // A game released through Manage audience is 16+ ("Content May Vary") by
 // itself. Filling in the long content rating questionnaire replaces that with
 // a rating of its own, and Roblox then reports no minimum age — so buyers are
 // told to leave it alone (public/game-guide.html).
-// Both are required. The buyer sets them on Creator Dashboard and we verify
-// here, from Roblox, every time.
+// The buyer sets both on Creator Dashboard and we verify here, from Roblox,
+// every time. services/game-setup.js words what is missing.
 //
 // That verification is the gate, not the storefront's checklist. A pass created
-// on a private or under-rated experience is a paid order nobody can deliver,
+// on a closed or under-rated experience is a paid order nobody can deliver,
 // so createGamePass refuses until this says ready — and refuses when it cannot
 // tell (Roblox down, unexpected answer), because guessing "ready" costs money.
 
@@ -37,12 +38,14 @@ function parseAgeRating(value) {
 // universe: the raw Open Cloud Universe resource.
 // fallbackMinimumAge: the rating from the public game-page endpoint, used
 // when the universe resource carries no readable ageRating.
-function evaluateReadiness(universe, { fallbackMinimumAge = null } = {}) {
+// botCanOpen: whether the bot's own account may enter it.
+function evaluateReadiness(universe, { fallbackMinimumAge = null, botCanOpen = false } = {}) {
   const requiredAge = requiredMinimumAge();
   const isPublic = String(universe?.visibility || '').toUpperCase() === 'PUBLIC';
   const parsed = parseAgeRating(universe?.ageRating);
   const minimumAge = parsed !== null ? parsed : fallbackMinimumAge;
   const rated = minimumAge !== null;
+  const open = isPublic || botCanOpen === true;
   const ageOk = rated && minimumAge >= requiredAge;
 
   return {
@@ -52,26 +55,13 @@ function evaluateReadiness(universe, { fallbackMinimumAge = null } = {}) {
     minimumAge,
     requiredAge,
     ageOk,
-    missing: [!isPublic && 'public', !ageOk && 'age'].filter(Boolean),
-    ready: isPublic && ageOk
+    missing: [!open && 'access', !ageOk && 'age'].filter(Boolean),
+    ready: open && ageOk
   };
-}
-
-// The buyer-facing sentence for a not-ready experience. Names the steps, never
-// the delivery route.
-function readinessMessage(readiness) {
-  if (readiness.ready) return null;
-  const steps = [];
-  if (readiness.missing.includes('public')) steps.push('Manage Audience дээр Public болгох');
-  if (readiness.missing.includes('age')) {
-    steps.push(`${readiness.requiredAge}+ ангилалтай тоглоом сонгох (заавар: rbx.mn/game-guide)`);
-  }
-  return `Захиалга үүсгэхийн өмнө Creator Dashboard дээр тоглоомоо ${steps.join(', мөн ')} хэрэгтэй.`;
 }
 
 module.exports = {
   requiredMinimumAge,
   parseAgeRating,
-  evaluateReadiness,
-  readinessMessage
+  evaluateReadiness
 };

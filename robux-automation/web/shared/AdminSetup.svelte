@@ -1,10 +1,10 @@
 <!-- "Pay now, an admin sets it up": offered when the bot cannot see the buyer's
      game pass, or when they cannot finish the game steps themselves. -->
 <script lang="ts">
-	let { open, failed = false, choose, close }: {
+	let { open, reason = null, choose, close }: {
 		open: boolean;
-		/** We made or tried to make the pass, and the bot cannot buy it. */
-		failed?: boolean;
+		/** Why the pass could not be made or bought, when we have tried. */
+		reason?: string | null;
 		/** Goes on to the payment for an admin-delivered order. */
 		choose: () => Promise<unknown>;
 		close: () => void;
@@ -39,7 +39,7 @@
 
 <dialog bind:this={dialog} onclose={close} aria-labelledby="admin-setup-title">
 	<h3 id="admin-setup-title">Админаар тохируулуулах уу?</h3>
-	<p>{failed ? 'Манай bot таны Game Pass-ийг одоогоор харахгүй байна.' : 'Тоглоомоо өөрөө бэлдэж чадахгүй бол админ хийж өгнө.'} Та одоо төлчихөөд үлдсэнийг админд даатгаж болно.</p>
+	<p>{reason ?? 'Тоглоомоо өөрөө бэлдэж чадахгүй бол админ хийж өгнө.'} Та одоо төлчихөөд үлдсэнийг админд даатгаж болно.</p>
 	<ol>
 		<li>Одоо төлбөрөө төлнө.</li>
 		<li>Захиалгын кодоо манай Facebook хуудсанд илгээнэ.</li>

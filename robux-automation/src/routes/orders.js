@@ -27,6 +27,8 @@ module.exports = function registerOrderRoutes(app, controllers) {
   // publicDataLimiter rather than writeLimiter: that bucket is shared with
   // order creation, and a buyer re-checking their setup must not spend it.
   app.get('/gamepass/readiness', publicDataLimiter, requireAuth, noStore, gamepassController.getExperienceReadiness.bind(gamepassController));
+  // The guide's Continue button: can they go on, and if not, what is missing?
+  app.post('/gamepass/check', publicDataLimiter, requireAuth, noStore, gamepassController.checkSetup.bind(gamepassController));
   // EXPERIMENT: flip the buyer's rated experience to Public via universe:write.
   app.post('/gamepass/make-public', writeLimiter, requireAuth, gamepassController.makeExperiencePublic.bind(gamepassController));
   app.post('/create-group-order', writeLimiter, requireAuth, sameRecipient, gamepassController.createGroupOrder.bind(gamepassController));
