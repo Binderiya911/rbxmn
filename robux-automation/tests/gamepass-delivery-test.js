@@ -35,6 +35,7 @@ const answer = () => ({
   let owned = false;
   let refusal = null;
   let product = {};
+  let hidden = false;
   const RobloxAuth = {
     getUniverse: async () => ({ visibility: 'PUBLIC', ageRating: 'AGE_RATING_16_PLUS' }),
     createGamePass: async ({ price }) => {
@@ -42,7 +43,7 @@ const answer = () => ({
       product = { productId: 9, priceInRobux: price, sellerId: 555, isForSale: true };
       return { gamePassId: String(700 + made.length) };
     },
-    getGamePassProductInfo: async () => product
+    getGamePassProductInfo: async () => (hidden ? { ...product, isForSale: false } : product)
   };
   RobloxGroup.getPlayability = async () => { if (game instanceof Error) throw game; return game; };
   RobloxGroup.getAuthenticatedBotUser = async () => ({ robloxId: '1' });
@@ -89,7 +90,8 @@ const answer = () => ({
   };
   const orderCount = async () => Number((await query('SELECT COUNT(*) AS n FROM game_passes'))[0].n);
 
-  game = { status: 'PrivateGame', playable: false };
+  game = { status: 'Playable', playable: true };
+  hidden = true;
   for (const handler of ['prepareGamePass', 'createGamePass']) {
     const blocked = await ask(handler);
     assert.equal(blocked.code, 409);
@@ -98,7 +100,7 @@ const answer = () => ({
   assert.equal(await orderCount(), 0, 'no order for a pass the bot cannot see');
   assert.equal(made.length, 1, 'trying again reuses the pass');
 
-  game = { status: 'Playable', playable: true };
+  hidden = false;
   assert.deepEqual((await ask('prepareGamePass')).body, { success: true });
   assert.equal(await orderCount(), 0, 'checking places no order');
   const created = await ask('createGamePass');

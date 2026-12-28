@@ -101,7 +101,7 @@ export function orderBlockedReason() {
     return 'Аль тоглоом дээрээ хүлээн авахаа сонгоно уу.';
   }
 
-  // The experience has to be public and rated before a pass on it can be
+  // The bot has to be able to enter the experience before a pass on it can be
   // bought. The server enforces this again at order time; this only saves a
   // round trip and points at the checklist.
   const readiness = state.experienceReadiness[selectedUniverseId()];
@@ -114,16 +114,23 @@ export function orderBlockedReason() {
 
 // Whether ordering is held up by the buyer's own game, and if so what the
 // step-by-step guide (web/app/GameGuide.svelte) should open on: null, or
-// `{ message }`, empty when no game has been chosen yet.
+// `{ problems }`, empty when no game has been chosen yet.
 export function gameGuideNeeded() {
   if (state.method !== 'gamepass' || state.gamepassDisabled) return null;
-  if (!state.authorizedUniverseIds.length) return { message: '' };
+  if (!state.authorizedUniverseIds.length) return { problems: [] };
   const readiness = state.experienceReadiness[selectedUniverseId()];
-  return readiness && !readiness.ready && !readiness.error ? { message: readiness.message } : null;
+  return readiness && !readiness.ready && !readiness.error 
+    ? { problems: readiness.problems, universeId: selectedUniverseId() } : null;
 }
 
 export function openGameGuide(detail = gameGuideNeeded() || {}) {
-  window.dispatchEvent(new CustomEvent('game-guide', { detail }));
+  window.dispatchEvent(new CustomEvent('game-guide', { detail: { proceed: useCheckedGame, ...detail } }));
+}
+
+// The guide's own check passed: this is the game to order on.
+export async function useCheckedGame(universeId) {
+  if (state.authorizedUniverseIds.length > 1) $('gamepass-universe').value = universeId;
+  await loadExperienceReadiness({ announce: true });
 }
 
 // The experience the order would be placed on: the buyer's pick, or the only
@@ -133,12 +140,6 @@ function selectedUniverseId() {
   return $('gamepass-universe').value || '';
 }
 
-function renderStep(id, done, status) {
-  const step = $(id);
-  step.dataset.done = String(done);
-  step.querySelector('[data-status]').textContent = done ? '' : status;
-}
-
 // Draws the checklist for the selected experience. Hidden whenever there is
 // nothing to set up: another route, no experience, or no choice made yet.
 function renderSetup() {
@@ -146,37 +147,25 @@ function renderSetup() {
   const universeId = selectedUniverseId();
   const readiness = state.experienceReadiness[universeId];
   // Only shown when there is something to fix: the experience is known to be
-  // private, or the check itself failed. A buyer whose game is already
-  // public — or whose check is still in flight — is not told about it.
+  // closed to the bot, or the check itself failed. A buyer whose game is already
+  // open — or whose check is still in flight — is not told about it.
   const needsAttention = Boolean(readiness) && (Boolean(readiness.error) || !readiness.ready);
   const show = state.method === 'gamepass' && !state.gamepassDisabled
     && Boolean(universeId) && needsAttention;
   panel.hidden = !show;
   if (!show) return;
 
-  const age = `${readiness?.requiredAge || state.requiredAge}+`;
-  $('gamepass-setup-age').textContent = age;
-  panel.querySelectorAll('[data-required-age]').forEach((node) => { node.textContent = age; });
-  $('gamepass-setup-link').href =
-    `https://create.roblox.com/dashboard/creations/experiences/${encodeURIComponent(universeId)}/overview`;
-
   // Offered while the experience is still private.
-  $('gamepass-make-public').hidden = !readiness || Boolean(readiness.error) || readiness.isPublic;
-
-  if (!readiness || readiness.error) {
-    renderStep('setup-step-public', false, '');
-    renderStep('setup-step-age', false, '');
-    return;
-  }
-  renderStep('setup-step-public', readiness.isPublic, 'Тоглоом одоогоор Private байна.');
-  // A pass is only buyable from the Store tab of a 16+ experience.
-  renderStep(
-    'setup-step-age',
-    Boolean(readiness.ageOk),
-    readiness.rated
-      ? `Энэ тоглоом ${age} ангилалтай биш байна. Заавраар шинэ тоглоом үүсгээд түүнийгээ сонгоно уу.`
-      : 'Тоглоомоо Public болгосны дараа насны ангилал гарна.'
-  );
+  $('gamepass-make-public').hidden = Boolean(readiness.error) || readiness.isPublic !== false;
+  $('gamepass-problems').replaceChildren(...(readiness.problems || []).map(({ title, text }) => {
+    const item = document.createElement('li');
+    const name = document.createElement('strong');
+    const how = document.createElement('p');
+    name.textContent = title;
+    how.textContent = text;
+    item.append(name, how);
+    return item;
+  }));
 }
 
 // Asks Roblox, via the server, where the buyer's experiences stand.
@@ -188,7 +177,6 @@ export async function loadExperienceReadiness({ announce = false } = {}) {
   const result = $('gamepass-setup-result');
   try {
     const data = await request('/gamepass/readiness', undefined, 'Тоглоомын тохиргоог шалгаж чадсангүй.');
-    state.requiredAge = data.requiredAge || state.requiredAge;
     (data.experiences || []).forEach((experience) => {
       state.experienceReadiness[String(experience.universeId)] = experience;
     });
@@ -197,7 +185,7 @@ export async function loadExperienceReadiness({ announce = false } = {}) {
       // The setup panel hides itself once the game is ready, so the good
       // news goes under the order button instead of inside the vanished panel.
       if (readiness?.ready) showResult($('create-result'), 'Бэлэн боллоо. Одоо захиалга үүсгэж болно.');
-      else if (readiness) showResult(result, readiness.message || readiness.error, true);
+      else if (readiness?.error) showResult(result, readiness.error, true);
       else result.hidden = true;
     }
   } catch (error) {
@@ -419,6 +407,7 @@ export function initFulfilment() {
   });
 
   $('gamepass-choose-game').addEventListener('click', () => openGameGuide());
+  $('gamepass-setup-guide').addEventListener('click', () => openGameGuide());
 
   // EXPERIMENT: let the server try the Private / Public switch via
   // universe:write. On refusal the message says to do it by hand.
@@ -446,7 +435,7 @@ export function initFulfilment() {
     }
   });
 
-  // Making the game Public happens on Creator Dashboard, in another tab. When
+  // The setup happens on Roblox, in another tab. When
   // the buyer comes back here, check again straight away — they should not
   // have to find and press «Шалгах» for the panel to notice. Only while the
   // panel is showing (something still to fix), and not more than every few

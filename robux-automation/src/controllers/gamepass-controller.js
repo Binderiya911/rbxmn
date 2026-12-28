@@ -2,7 +2,7 @@ const { ensurePhoneLinked } = require('./phone-controller');
 const { GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
 const { isMethodEnabled, ROBUX_SEND_DISABLED_MESSAGE } = require('../services/delivery-methods');
 const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
-const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
+const { evaluateReadiness, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
 const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
@@ -10,7 +10,8 @@ const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
-const { botSeesPass } = require('../services/gamepass-delivery');
+const { botSeesPass, activeBot } = require('../services/gamepass-delivery');
+const gameSetup = require('../services/game-setup');
 const robuxSend = require('../services/robux-send');
 
 // Roblox takes 30% of a Game Pass sale, so the seller keeps 0.70 of the list
@@ -58,6 +59,9 @@ async function validTopup({packageId, robuxAmount, fruitId}) {
   const { quoteRobux } = await import('../../public/js/common/shop.mjs');
   return packageId === undefined && Boolean(quoteRobux(robuxAmount));
 }
+
+const ROBLOX_SILENT_MESSAGE = 'Roblox хариу өгсөнгүй тул тоглоомыг тань шалгаж чадсангүй. Түр хүлээгээд дахин оролдоно уу.';
+const problemText = (problems) => problems.map((each) => `${each.title}. ${each.text}`).join(' ') || null;
 
 class GamePassController {
   constructor(dbHelpers, RobloxAuth) {
@@ -234,8 +238,14 @@ class GamePassController {
     });
   }
 
-  async checkExperience(universeId, accessToken) {
-    const universe = await this.RobloxAuth.getUniverse(universeId, accessToken);
+  // One of the buyer's games as it stands on Roblox, and in `problems` what it
+  // still lacks. Throws when Roblox gives no usable answer.
+  async checkExperience(universeId, accessToken, userId) {
+    const bot = await activeBot(this.dbHelpers);
+    const [universe, access] = await Promise.all([
+      this.RobloxAuth.getUniverse(universeId, accessToken),
+      gameSetup.botAccess(bot, universeId)
+    ]);
 
     // The Open Cloud resource has been seen without a readable ageRating for
     // a game that is rated. Fall back to the rating roblox.com shows on the
@@ -251,7 +261,20 @@ class GamePassController {
         console.error(`Age recommendation lookup for ${universeId} failed:`, error.response?.status || error.message);
       }
     }
-    return evaluateReadiness(universe, { fallbackMinimumAge });
+    const readiness = evaluateReadiness(universe, { fallbackMinimumAge, botCanOpen: access.canOpen });
+    const closed = readiness.missing.includes('access');
+    if (closed && access.canOpen === null) throw new Error(`cannot tell whether the bot may enter (${access.status})`);
+    const friend = closed ? await this.checkFriend(bot, userId) : null;
+    const problems = gameSetup.gameProblems({ readiness, access, friend, bot });
+    return { ...readiness, friend, problems, ready: problems.length === 0 };
+  }
+
+  // Takes up a friend request that is waiting, so checking is also accepting.
+  async checkFriend(bot, userId) {
+    const user = await new Promise((resolve, reject) => {
+      this.dbHelpers.getUserById(userId, (error, row) => (error ? reject(error) : resolve(row)));
+    });
+    return gameSetup.friendship(bot, user?.roblox_id);
   }
 
   // What the storefront's setup checklist needs, and nothing more.
@@ -266,7 +289,8 @@ class GamePassController {
       ageOk: readiness.ageOk,
       missing: readiness.missing,
       ready: readiness.ready,
-      message: readinessMessage(readiness)
+      problems: readiness.problems,
+      message: problemText(readiness.problems)
     };
   }
 
@@ -289,15 +313,67 @@ class GamePassController {
 
     const experiences = await Promise.all(universeIds.map(async (universeId) => {
       try {
-        const readiness = await this.checkExperience(universeId, token);
+        const readiness = await this.checkExperience(universeId, token, req.session.userId);
         return GamePassController.publicReadiness(universeId, readiness);
       } catch (error) {
         console.error(`Readiness check for universe ${universeId} failed:`, error.response?.status || error.message);
-        return { universeId, ready: false, error: 'Roblox-оос шалгаж чадсангүй. Дахин оролдоно уу.' };
+        const found = gameSetup.lookupProblem(error);
+        if (found) return { universeId, ready: false, problems: [found], message: problemText([found]) };
+        return { universeId, ready: false, error: ROBLOX_SILENT_MESSAGE };
       }
     }));
 
     res.json({ success: true, requiredAge: requiredMinimumAge(), experiences });
+  }
+
+  // POST /gamepass/check — «Шалгаад үргэлжлүүлэх» in the step-by-step guide.
+  // Answers whether they can go on to pay and, if not, everything that is still
+  // missing. With several games shared and none named, the first ready one wins.
+  async checkSetup(req, res) {
+    if (!await isMethodEnabled(this.dbHelpers, 'gamepass')) {
+      return res.status(403).json({ success: false, error: GAMEPASS_DISABLED_MESSAGE, reason: 'gamepass_route_disabled' });
+    }
+    const authorized = (req.session.authorizedUniverseIds || []).map(String);
+    const requested = String(req.body?.universeId || '');
+    if (requested && !authorized.includes(requested)) {
+      return res.status(403).json({ success: false, error: 'Энэ тоглоомд зөвшөөрөл өгөөгүй байна.' });
+    }
+
+    try {
+      const bot = await activeBot(this.dbHelpers);
+      const answer = (problems, { universeId = null, friend = null } = {}) => res.json({
+        success: true, ready: problems.length === 0, universeId, problems, friend, bot: gameSetup.botInfo(bot)
+      });
+
+      const token = authorized.length ? await freshAccessToken(req, this.RobloxAuth) : null;
+      if (!token) {
+        // No game to look at yet, but being friends can already be answered. A
+        // new game needs it, and it has to come before inviting the bot.
+        const friend = bot?.cookie ? await this.checkFriend(bot, req.session.userId) : null;
+        const ids = [friend === 'no' && 'friend', friend === 'failed' && 'friend_failed', authorized.length ? 'expired' : 'select'];
+        return answer(ids.filter(Boolean).map((id) => gameSetup.problem(id, { bot: bot?.username || 'Bot' })), { friend });
+      }
+
+      const games = await Promise.all((requested ? [requested] : authorized.slice(0, 10)).map(async (universeId) => {
+        try {
+          const readiness = await this.checkExperience(universeId, token, req.session.userId);
+          return { universeId, friend: readiness.friend, problems: readiness.problems };
+        } catch (error) {
+          console.error(`Setup check for universe ${universeId} failed:`, error.response?.status || error.message);
+          const found = gameSetup.lookupProblem(error);
+          return found && { universeId, problems: [found] };
+        }
+      }));
+      // The one that is ready, or else the one closest to it.
+      const [best] = games.filter(Boolean).sort((a, b) => a.problems.length - b.problems.length);
+      if (!best) throw new Error('no answer for any game');
+      return answer(best.problems, best);
+    } catch (error) {
+      console.error('Game setup check failed:', error.message);
+      res.status(502).json({
+        success: false, error: ROBLOX_SILENT_MESSAGE, reason: 'readiness_check_failed'
+      });
+    }
   }
 
   // POST /gamepass/make-public — EXPERIMENT. Tries to switch the buyer's
@@ -322,7 +398,7 @@ class GamePassController {
 
     let before;
     try {
-      before = await this.checkExperience(universeId, token);
+      before = await this.checkExperience(universeId, token, req.session.userId);
     } catch (error) {
       console.error('make-public: readiness read failed:', error.response?.status || error.message);
       return res.status(502).json({ success: false, error: 'Тоглоомын тохиргоог Roblox-оос шалгаж чадсангүй. Дахин оролдоно уу.' });
@@ -355,7 +431,7 @@ class GamePassController {
 
     let after;
     try {
-      after = await this.checkExperience(universeId, token);
+      after = await this.checkExperience(universeId, token, req.session.userId);
     } catch {
       after = before;
     }
@@ -440,7 +516,8 @@ class GamePassController {
         error:
           'Танд Game Pass үүсгэх боломжтой Roblox experience алга байна. '
           + 'Хэдэн өдрийн дараа өөр аргаар автоматаар хүргэх боломжтой болно.',
-        reason: 'no_authorized_universe'
+        reason: 'no_authorized_universe',
+        problems: [gameSetup.problem('select')]
       });
     }
 
@@ -481,19 +558,26 @@ class GamePassController {
       // asked. Fails closed — see services/experience-readiness.js.
       let readiness;
       try {
-        readiness = await this.checkExperience(normalizedUniverseId, accessToken);
+        readiness = await this.checkExperience(normalizedUniverseId, accessToken, req.session.userId);
       } catch (error) {
         console.error('Experience readiness check failed:', error.response?.status || error.message);
+        const found = gameSetup.lookupProblem(error);
+        if (found) {
+          return refuse(409, {
+            success: false, error: problemText([found]), problems: [found], reason: 'experience_not_ready'
+          });
+        }
         return refuse(502, {
           success: false,
-          error: 'Тоглоомын тохиргоог Roblox-оос шалгаж чадсангүй. Дахин оролдоно уу.',
+          error: ROBLOX_SILENT_MESSAGE,
           reason: 'readiness_check_failed'
         });
       }
       if (!readiness.ready) {
         return refuse(409, {
           success: false,
-          error: readinessMessage(readiness),
+          error: problemText(readiness.problems),
+          problems: readiness.problems,
           reason: 'experience_not_ready',
           readiness: GamePassController.publicReadiness(normalizedUniverseId, readiness)
         });

@@ -207,35 +207,16 @@
                   </div>
                 </div>
 
-                <!-- The one setting only the owner can change on Roblox. The
-                     server re-checks it before any pass is created; this
-                     list only shows the buyer where they stand. -->
+                <!-- What this game still lacks, as the server found it on Roblox.
+                     It is checked again before any pass is created. -->
                 <div class="gamepass-setup" id="gamepass-setup" hidden>
                   <h3 class="h3">Тоглоомоо бэлдэх</h3>
-                  <p class="muted">Robux хүлээн авахын тулд таны тоглоом <strong>Public</strong> бөгөөд насны үнэлгээ <strong id="gamepass-setup-age">16+</strong> байх ёстой.</p>
-                  <p class="muted">Creator Dashboard дээр <em>Manage audience</em> хуудсаар Public болгоно. Энд буцаж ирэхэд автоматаар шалгана. <a href="/game-guide#publish" target="_blank" rel="noopener">Зурагтай заавар</a></p>
-                  <ol class="setup-steps">
-                    <li id="setup-step-public" data-done="false">
-                      <span class="setup-mark" aria-hidden="true"></span>
-                      <div>
-                        <strong>Public</strong>
-                        <p class="setup-status" data-status></p>
-                        <!-- Experiment (universe:write): only shown while the
-                             experience is private. -->
-                        <button class="btn btn-ghost btn-sm" type="button" id="gamepass-make-public" hidden>Public болгох</button>
-                      </div>
-                    </li>
-                    <li id="setup-step-age" data-done="false">
-                      <span class="setup-mark" aria-hidden="true"></span>
-                      <div>
-                        <strong>Насны үнэлгээ <span data-required-age>16+</span></strong>
-                        <p class="setup-status" data-status></p>
-                      </div>
-                    </li>
-                  </ol>
+                  <ul class="setup-steps" id="gamepass-problems"></ul>
                   <div class="setup-actions">
-                    <a class="btn btn-ghost btn-sm" id="gamepass-setup-link" href="https://create.roblox.com/dashboard/creations" target="_blank" rel="noopener noreferrer">Creator Dashboard нээх</a>
-                    <button class="btn btn-primary btn-sm" type="button" id="gamepass-setup-check">Шалгах</button>
+                    <button class="btn btn-primary btn-sm" type="button" id="gamepass-setup-guide">Заавар үзэх</button>
+                    <button class="btn btn-ghost btn-sm" type="button" id="gamepass-setup-check">Шалгах</button>
+                    <!-- Experiment (universe:write): only while it is private. -->
+                    <button class="btn btn-ghost btn-sm" type="button" id="gamepass-make-public" hidden>Public болгох</button>
                   </div>
                   <p class="notice" id="gamepass-setup-result" role="status" hidden></p>
                   <p class="hint field-spaced">Тохируулахад асуудал гарвал <a class="support-link" href="#" target="_blank" rel="noopener noreferrer">манай Facebook-ээр холбогдоорой</a>.</p>

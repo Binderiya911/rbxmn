@@ -1,6 +1,7 @@
 // The steps a buyer goes through before «Энгийн цэнэглэлт» can deliver, one
-// screen each. The long read of the same thing is public/game-guide.html.
-export type Step = { title: string; text: string; image: string; alt: string; art?: boolean; link?: { href: string; label: string } };
+// screen each. The long read of the same thing is public/game-guide.html, which
+// also has the other way: releasing the game publicly. `{bot}` is the bot's name.
+export type Step = { title: string; text: string; image: string; alt: string; link?: { href: string; label: string }; bot?: boolean };
 
 const DASHBOARD = { href: 'https://create.roblox.com/dashboard/creations', label: 'create.roblox.com нээх' };
 
@@ -14,16 +15,21 @@ export const CREATE_STEPS: Step[] = [
 	{ title: 'Baseplate сонгоно', text: 'Studio нээгдэхэд яг тэр аккаунтаараа нэвтэрсэн эсэхээ шалгаад Baseplate дарна.', image: 'baseplate', alt: 'Загваруудаас эхний Baseplate' },
 	{ title: 'File → Publish дарна', text: 'Зүүн дээд буланд File цэсийг нээгээд Publish дарна.', image: 'file-publish', alt: 'File цэсний Publish мөр' },
 	{ title: 'Нэр өгөөд Next дарна', text: 'Name хэсэгт нэрээ англиар бичнэ. Data Sharing-ийг хүсвэл унтраагаад Next дарна.', image: 'publish-dialog', alt: 'Нэр, Data Sharing, Next товч' },
-	{ title: 'Private дээр дарна', text: 'Сайт дээр тоглоомоо нээгээд Game access-ийн хажуудах Private дээр дарна.', image: 'open-audience', alt: 'Game access-ийн хажуудах Private холбоос', link: DASHBOARD },
-	{ title: 'Improve game details дарна', text: 'Icon, thumbnail, төрөл, тайлбарыг эндээс бөглөнө.', image: 'audience', alt: 'Improve game details мөр' },
-	{ title: 'Бүгдийг бөглөөд Save дарна', text: 'Add icon, Add thumbnail дээр зураг нэмж, Genre сонгоод, Description-д 1–2 өгүүлбэр бичнэ.', image: 'game-details', alt: 'Icon, thumbnail, genre, description, Save' },
-	{ title: 'Зураггүй бол Roblox-оор үүсгүүлнэ', text: 'Зураг нэмэх хуудсан дээр Auto-generated image дараад Save Changes дарна.', image: 'auto-icon', alt: 'Auto-generated image ба Save Changes товч' },
-	{ title: 'Release publicly → Continue', text: 'Manage audience хуудсан дээр Continue дарна. Roblox аккаунт тань 2 хоногоос дээш настай байх ёстой.', image: 'release', alt: 'Release publicly on Roblox-ийн Continue товч', link: DASHBOARD },
-	{ title: 'Хоёр асуултад хариулна', text: 'Хоосон Baseplate тоглоом бол хоёуланд нь No сонгоод Publish дарна. Урт асуулга (Start questionnaire) бөглөх хэрэггүй.', image: 'age-questions', alt: 'Хоёр асуултын No сонголт ба Publish товч' },
-	{ title: 'QR кодыг утсаараа уншуулна', text: 'Анх удаа бол Roblox насыг тань шалгана. Дэлгэц дээрх QR кодыг утасныхаа камераар уншуулна.', image: 'art-qr', alt: 'QR кодыг утсаараа уншуулж буй дүр', art: true },
-	{ title: 'Нүүрээ бичүүлнэ', text: 'Утсаа нүдний түвшинд барьж, гэрэлтэй газар зааврыг дагана. Манай сайт энэ бичлэгийг харахгүй, хадгалахгүй.', image: 'art-face', alt: 'Утсаараа нүүрээ таниулж буй дүр', art: true },
-	{ title: 'Тоглоом бэлэн боллоо', text: 'Public болсон бол одоо тоглоомоо манай сайтад сонгоход л болно.', image: 'art-public', alt: 'Public болсон тоглоомоо зааж буй дүр', art: true }
+	{ title: '{bot}-г найзаар нэмнэ', text: 'Профайлыг нь нээгээд Add Friend дарна. Энэ хуудас руу буцаж ирэхэд bot шууд зөвшөөрнө.', image: 'add-friend', alt: 'Профайл дээрх Add Friend товч', bot: true },
+	{ title: 'Private дээр дарна', text: 'Тоглоомоо нээгээд Game access-ийн хажуудах Private дээр дарна.', image: 'open-audience', alt: 'Game access-ийн хажуудах Private холбоос', link: DASHBOARD },
+	{ title: 'Invite early testers → Invite', text: 'Manage audience хуудсан дээр Invite early testers-ийн хажуудах Invite дарна.', image: 'invite', alt: 'Invite early testers-ийн Invite товч', link: DASHBOARD },
+	{ title: '{bot}-г сонгоод Invite дарна', text: 'Нэрийнх нь ард ✓ гарсан байх ёстой. Дараа нь доорх товчоор шалгуулаад үргэлжлүүлнэ.', image: 'tick-bot', alt: 'Жагсаалтаас сонгосон bot ба Invite товч' }
 ];
 
-/** Where someone starts whose game exists but is not public yet. */
-export const RELEASE_STEP = CREATE_STEPS.findIndex((step) => step.image === 'release');
+/** What the server can find missing; worded by src/services/game-setup.js. */
+export type Problem = { id: string; title: string; text: string };
+
+const at = (image: string) => CREATE_STEPS.findIndex((step) => step.image === image);
+const FRIEND_STEP = at('add-friend');
+
+/** The step that fixes a problem. Anything else is fixed by choosing a game. */
+const FIXED_AT: Record<string, number> = {
+	friend: FRIEND_STEP, friend_failed: FRIEND_STEP, tester: at('invite'), age: 0, blocked: at('open-audience')
+};
+export const stepFor = (problem: Problem): ['create' | 'select', number] =>
+	problem.id in FIXED_AT ? ['create', FIXED_AT[problem.id]] : ['select', 0];

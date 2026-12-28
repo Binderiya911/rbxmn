@@ -164,4 +164,4 @@
 </div>
 
 <JoinPrompt />
-<GamePrompt />
+<GamePrompt {pay} />

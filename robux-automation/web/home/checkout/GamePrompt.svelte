@@ -6,6 +6,8 @@
 	import AdminSetup from '../../shared/AdminSetup.svelte';
 	import { checkout } from './store.svelte';
 
+	let { pay }: { pay: () => void } = $props();
+
 	const prompt = $derived(checkout.gamePrompt);
 	const steps = $derived(prompt?.kind === 'select' || prompt?.kind === 'setup');
 	// The two dialogs hand over to each other, so each only closes itself.
@@ -14,14 +16,16 @@
 
 <GameSteps
 	open={steps}
-	message={prompt?.kind === 'setup' ? prompt.message : null}
+	problems={prompt?.kind === 'setup' ? prompt.problems : []}
+	universeId={checkout.universeId}
 	choose={() => checkout.signIn(true)}
-	askAdmin={checkout.contactUrl ? () => (checkout.gamePrompt = { kind: 'admin', failed: false }) : undefined}
+	proceed={(universeId) => { checkout.useGame(universeId); pay(); }}
+	askAdmin={checkout.contactUrl ? () => (checkout.gamePrompt = { kind: 'admin', reason: null }) : undefined}
 	close={() => close(steps)}
 />
 <AdminSetup
 	open={prompt?.kind === 'admin'}
-	failed={prompt?.kind === 'admin' && prompt.failed}
+	reason={prompt?.kind === 'admin' ? prompt.reason : null}
 	choose={() => checkout.payAdminSetup()}
 	close={() => close(prompt?.kind === 'admin')}
 />
