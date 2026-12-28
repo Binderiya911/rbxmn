@@ -41,6 +41,7 @@ async function loadBuyerContext(dbHelpers, userId) {
   db.getFirstCompletedOrderAt = (id, callback) => (
     same(id) ? callback(null, row.first_completed_at || null) : dbHelpers.getFirstCompletedOrderAt(id, callback)
   );
+  db.sumUnsentGroupRobux = (callback) => callback(null, Number(row.unsent_group_robux || 0));
   // Good for the first read only: the checks may change this row, and then
   // read it back.
   let membershipRead = false;

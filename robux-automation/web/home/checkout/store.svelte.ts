@@ -5,9 +5,9 @@
 import { request, jsonBody } from '../../../public/js/common/api.js';
 import { confirmTopup, rememberCheckout, takeCheckout } from '../../../public/js/storefront/confirm-topup.js';
 import { signInHere } from '../../../public/js/storefront/oauth.js';
-import { statusView, isOpen } from '../../../public/js/storefront/order-status-view.js';
+import { statusView, isOpen, isSending, QUICK_CHECKS } from '../../../public/js/storefront/order-status-view.js';
 import { takeIntent, rememberIntent } from '../../../public/js/storefront/topup.js';
-import { vipView } from '../../../public/js/common/vip.js';
+import { vipView, vipMaxText } from '../../../public/js/common/vip.js';
 import { quoteRobux, parseAmount, fruitById } from '../../../public/js/common/shop.mjs';
 export const RETURN_PATH = '/#checkout';
 
@@ -49,7 +49,8 @@ export type Access = {
     daysRemaining: number;
     requiredDays: number;
     groupUrl: string | null;
-    /** Closed to new accounts until their first purchase here is 14 days old. */
+    /** The most the group can send right now; null when not known. */
+    maxRobux: number | null;
   };
   send: { available: boolean; disabled: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
   /** needsGame: open, but the buyer shared no game with us at sign-in. */
@@ -103,10 +104,6 @@ const fromRow = (row: OrderRow): Order => ({
 
 const formatN = (n: number) => new Intl.NumberFormat('mn-MN').format(n);
 
-/** Paid, and the group is about to send it. */
-const SENDING = ['payment_submitted', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
-const QUICK_POLLS = 30;
-
 class Checkout {
 
   shop = $state<'robux' | 'fruit'>('robux');
@@ -154,7 +151,7 @@ class Checkout {
 
   /** Something happens within seconds, so the page should look like it. */
   live = $derived(Boolean(this.order && !this.statusError && (this.confirmingPayment
-    || (this.order.method === 'group' && SENDING.includes(this.order.status) && this.quickPolls > 0))));
+    || (isSending(this.order.status, this.order.method) && this.quickPolls > 0))));
 
   /** Set when «Төлөх» was refused because the buyer is not in our group. */
   private awaitingJoin = false;
@@ -185,14 +182,16 @@ class Checkout {
     const robux = this.selected ? this.selected.robuxAmount + this.bonusFor(this.selected) : 0;
     const sendCap = a ? Math.min(a.send.dailyLeft, a.send.monthlyLeft) : 0;
 
+    const vipMax = a?.group.unlocked ? a.group.maxRobux : null;
+    const overMax = vipMax !== null && robux > vipMax;
     const group: MethodView = {
       id: 'group',
       title: 'Шууд цэнэглэлт',
       tag: 'VIP',
       eta: 'Төлбөр баталгаажмагц шууд',
       detail: 'Админд бичих шаардлагагүй. Группээр автоматаар орно.',
-      available: Boolean(a?.group.unlocked),
-      reason: this.groupReason()
+      available: Boolean(a?.group.unlocked) && !overMax,
+      reason: overMax ? vipMaxText(vipMax!) : this.groupReason()
     };
 
     const send: MethodView = {
@@ -391,7 +390,8 @@ class Checkout {
         member: Boolean(m?.group?.isMember),
         daysRemaining: Number(m?.group?.daysRemaining ?? 14),
         requiredDays: Number(m?.group?.requiredDays ?? 14),
-        groupUrl: m?.group?.groupUrl || null
+        groupUrl: m?.group?.groupUrl || null,
+        maxRobux: m?.group?.maxRobux ?? null
       },
       send: {
         available: Boolean(send?.available),
@@ -558,7 +558,7 @@ class Checkout {
   showOrder(order: Order) {
     this.order = order;
     this.justCompleted = false;
-    this.quickPolls = QUICK_POLLS;
+    this.quickPolls = QUICK_CHECKS;
     this.poll();
   }
 
@@ -595,7 +595,7 @@ class Checkout {
         if (row.status !== order.status) {
           this.orderError = '';
           this.confirmingPayment = false;
-          this.quickPolls = QUICK_POLLS;
+          this.quickPolls = QUICK_CHECKS;
           this.justCompleted = row.status === 'completed';
         }
       }

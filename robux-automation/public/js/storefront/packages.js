@@ -4,6 +4,7 @@ import { quoteRobux, parseAmount } from '../common/shop.mjs';
 import { request } from '../common/api.js';
 import { formatMnt } from '../common/format.js';
 import { state } from './state.js';
+import { syncMethodsToAmount } from './fulfilment.js';
 import {
   ladderMarkup, bestValueId, renderTopupLadder, showTopupLoading, showTopupError, takeIntent
 } from './topup.js';
@@ -84,6 +85,7 @@ function selectPackage(id) {
 }
 
 export function updateOrderTotalDisplay() {
+  syncMethodsToAmount();
   const input = $('account-quantity');
   const exact = quoteRobux(state.customRobux, state.levelDiscountPercent);
   $('account-quote').textContent = exact

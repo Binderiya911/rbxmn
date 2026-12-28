@@ -2,8 +2,7 @@
 //
 // The view lives in the URL hash (#orders, #sales, …) rather than in memory,
 // so a refresh, the back button and a pasted link all land on the same
-// screen. Every view's data still loads at boot — switching is instant, and
-// the order count in the menu is right no matter which screen is open.
+// screen. A view's data is fetched the first time it is opened (see main.js).
 
 const DEFAULT_VIEW = 'orders';
 
@@ -15,6 +14,8 @@ function viewFromHash() {
   return views().some((view) => view.dataset.view === id) ? id : null;
 }
 
+let onShow = () => {};
+
 function showView(id, { focus = false } = {}) {
   views().forEach((view) => { view.hidden = view.dataset.view !== id; });
   links().forEach((link) => {
@@ -24,6 +25,8 @@ function showView(id, { focus = false } = {}) {
 
   const title = document.getElementById(`view-title-${id}`);
   if (title) document.title = `${title.textContent} · rbxmn Админ`;
+
+  onShow(id);
 
   if (focus) {
     window.scrollTo({ top: 0 });
@@ -44,7 +47,9 @@ export function setNavCount(id, count) {
   badge.textContent = count > 99 ? '99+' : String(count);
 }
 
-export function initNav() {
+/** @param {(id: string) => void} [opened] called with every view shown. */
+export function initNav(opened = () => {}) {
+  onShow = opened;
   // Any hash that is not a view — the skip link's #dashboard, a stale
   // bookmark — keeps whatever is on screen, or the default on first load.
   showView(viewFromHash() || DEFAULT_VIEW);

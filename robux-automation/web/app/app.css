@@ -139,6 +139,75 @@ body.lp .stepper-item.is-active .stepper-dot { border-color: var(--lp-blue); col
 
 body.lp .stepper-item.is-active .stepper-dot { background: var(--lp-blue); color: #fff; }
 
+/* The line to each step, and dots running along it while an order moves. */
+body.lp .stepper { gap: 0; }
+
+body.lp .stepper-item { position: relative; }
+
+body.lp .stepper-dot { position: relative; z-index: 1; }
+
+body.lp .stepper-item + .stepper-item::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: -50%;
+  right: 50%;
+  height: 3px;
+  background: var(--lp-line);
+}
+
+body.lp .stepper-item + .stepper-item:is(.is-done, .is-active)::before { background: var(--lp-blue); }
+
+body.lp .stepper.is-moving .stepper-item.is-active + .stepper-item::before {
+  background: repeating-linear-gradient(90deg, var(--lp-blue) 0 8px, var(--lp-line) 8px 16px);
+  animation: order-travel 0.7s linear infinite;
+}
+
+body.lp .stepper.is-fresh .stepper-item:last-child .stepper-dot { animation: order-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+
+body.lp .order-live { display: grid; gap: 0.3rem; margin-bottom: 1rem; padding: 0.85rem 1rem; border-radius: 14px; background: var(--lp-blue-soft); }
+
+body.lp .order-live[hidden], body.lp .order-progress[hidden] { display: none; }
+
+body.lp .order-live strong { display: flex; align-items: center; gap: 0.5rem; color: var(--lp-blue-deep); font-weight: 900; }
+
+body.lp .order-live p { margin: 0; color: #435370; font-size: 0.85rem; font-weight: 600; }
+
+body.lp .order-spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--lp-line-strong);
+  border-top-color: var(--lp-blue);
+  border-radius: 50%;
+  animation: order-spin 0.8s linear infinite;
+}
+
+body.lp .badge .order-spinner { margin-right: 0.35rem; vertical-align: -0.12em; }
+
+body.lp .order-progress { position: relative; display: block; overflow: hidden; width: 100%; height: 5px; border-radius: 99px; background: #dce6ff; }
+
+body.lp .order-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: inherit;
+  background: var(--lp-blue);
+  animation: order-run 1.3s ease-in-out infinite;
+}
+
+@keyframes order-spin { to { transform: rotate(360deg); } }
+@keyframes order-travel { to { background-position: 16px 0; } }
+@keyframes order-run { from { transform: translateX(-100%); } to { transform: translateX(265%); } }
+@keyframes order-pop { from { transform: scale(0.7); } }
+
+@media (prefers-reduced-motion: reduce) {
+  body.lp :is(.order-spinner, .stepper-dot) { animation: none !important; }
+  body.lp .order-progress::after { width: 100%; opacity: 0.5; animation: none; }
+  body.lp .stepper.is-moving .stepper-item.is-active + .stepper-item::before { animation: none; }
+}
+
 /* ---------- picked states: method cards, chips, package rows ---------- */
 
 body.lp .method-card { border-color: var(--lp-line-strong); background: #fff; }
@@ -248,6 +317,8 @@ body.lp .detail-dialog::backdrop { background: rgba(27, 42, 74, 0.35); }
 body.lp .detail-kind { color: var(--lp-blue); font-weight: 900; }
 
 body.lp .detail-note { background: var(--lp-red-soft); color: #8d1a22; }
+
+body.lp .detail-note[data-tone="live"] { background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
 
 /* ---------- footer ---------- */
 

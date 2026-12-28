@@ -20,8 +20,11 @@ import { $, escapeHtml, renderLoading, renderEmpty, renderError } from '../commo
 import { request } from '../common/api.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
 import { state } from './state.js';
-import { statusView, giftStatusView, isOpen, bucketFor, ORDER_FILTERS } from './order-status-view.js';
-import { openOrderDetail } from './order-detail.js';
+import {
+  statusView, giftStatusView, isOpen, isSending, bucketFor, ORDER_FILTERS, QUICK_CHECKS, SENDING_TEXT
+} from './order-status-view.js';
+import { openOrderDetail, updateOrderDetail } from './order-detail.js';
+import { currentTab } from './tabs.js';
 
 // How many rows are shown before "show more". Six is about a screenful on a
 // phone, and most customers have fewer than that in total.
@@ -29,6 +32,12 @@ const PAGE_SIZE = 6;
 
 let activeFilter = 'all';
 let shown = PAGE_SIZE;
+
+// While a paid VIP order is being sent the list keeps itself current, for this
+// many more looks.
+let watchTimer = null;
+let looksLeft = QUICK_CHECKS;
+let drawn = '';
 
 // No delivery-route label. Which pipe the Robux arrive down — the group, a
 // game pass — is our plumbing, and naming it on a receipt tells a customer
@@ -46,7 +55,9 @@ let shown = PAGE_SIZE;
    ============================================================ */
 
 function fromOrder(row) {
-  const view = statusView(row.status, row.delivery_method, row.completed_at, row.refund_requested_at);
+  const sending = isSending(row.status, row.delivery_method) && looksLeft > 0;
+  const base = statusView(row.status, row.delivery_method, row.completed_at, row.refund_requested_at);
+  const view = sending ? { ...base, ...SENDING_TEXT } : base;
   const robux = Number(row.delivered_robux || row.price || 0);
   const requested = Number(row.price || 0);
 
@@ -59,6 +70,7 @@ function fromOrder(row) {
     bonusRobux: robux > requested ? robux - requested : 0,
     amountMnt: Number(row.amount_mnt || 0),
     status: row.status,
+    sending,
     view,
     bucket: bucketFor(view, { failed: row.status === 'failed' }),
     reference: row.payment_reference || null,
@@ -143,8 +155,9 @@ function entryRow(entry) {
       </span>
       <span class="data-row-side">
         <span class="data-row-amount">${formatMnt(entry.amountMnt)}</span>
-        <span class="badge ${escapeHtml(entry.view.badge)}">${escapeHtml(entry.view.label)}</span>
+        <span class="badge ${escapeHtml(entry.view.badge)}">${entry.sending ? '<span class="order-spinner" aria-hidden="true"></span>' : ''}${escapeHtml(entry.view.label)}</span>
       </span>
+      ${entry.sending ? '<span class="order-progress" aria-hidden="true"></span>' : ''}
       ${entry.rejectionReason
         ? `<span class="data-row-note">Татгалзсан шалтгаан: ${escapeHtml(entry.rejectionReason)}</span>`
         : ''}
@@ -288,9 +301,12 @@ function setFilter(id) {
  *   background refreshes that follow a poll — a list that flashes back to
  *   grey bars every four seconds is worse than one that updates in place.
  */
-export async function loadOrders({ silent = false } = {}) {
+export async function loadOrders({ silent = false, watching = false } = {}) {
   const list = $('orders-list');
   if (!list) return;
+  clearTimeout(watchTimer);
+  if (watching) looksLeft -= 1;
+  else looksLeft = QUICK_CHECKS;
   if (!silent && !state.orders.length) renderLoading(list, { rows: 3 });
 
   try {
@@ -303,8 +319,17 @@ export async function loadOrders({ silent = false } = {}) {
       ...(profile.gamePasses || []).map(fromOrder),
       ...(gifts?.giftCards || []).map(fromGiftCard)
     ].sort(byNewest);
-    render();
+    // A watching look that found nothing new leaves the page alone: redrawing
+    // would restart the animation and drop keyboard focus.
+    const now = JSON.stringify(state.orders);
+    if (!watching || now !== drawn) {
+      render();
+      updateOrderDetail(state.orders);
+    }
+    drawn = now;
+    watchSending();
   } catch {
+    watchSending();
     if (state.orders.length) return; // keep what is on screen; it is still true
     renderError(list, {
       title: 'Захиалгуудыг ачаалж чадсангүй',
@@ -314,7 +339,17 @@ export async function loadOrders({ silent = false } = {}) {
   }
 }
 
+// Only while the list is on screen; opening the tab again loads it anyway.
+function watchSending() {
+  if (!state.orders.some((entry) => entry.sending)) return;
+  watchTimer = setTimeout(() => {
+    if (document.hidden) watchSending();
+    else if (currentTab() === 'orders') loadOrders({ silent: true, watching: true });
+  }, 2500);
+}
+
 export function resetOrders() {
+  clearTimeout(watchTimer);
   state.orders = [];
   activeFilter = 'all';
   shown = PAGE_SIZE;

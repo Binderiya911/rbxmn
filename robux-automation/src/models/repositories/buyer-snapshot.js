@@ -1,4 +1,5 @@
 const { ORDER_STATUS } = require('../../services/order-status');
+const { UNSENT_GROUP_ROBUX, UNSENT_GROUP_STATUSES } = require('./unsent-group-robux');
 
 // Everything the storefront's checks read about one buyer, in one statement.
 //
@@ -18,8 +19,9 @@ module.exports = (db) => ({
           WHERE m.user_id = ? AND m.group_id = (SELECT value FROM settings WHERE key = 'group_id')) AS membership,
         (SELECT row_to_json(p) FROM phone_links p WHERE p.user_id = ?) AS phone,
         (SELECT MIN(COALESCE(completed_at, created_at)) FROM game_passes
-          WHERE user_id = ? AND status = ? AND delivery_method <> 'fruit') AS first_completed_at`,
-      [userId, ...settingKeys, userId, userId, userId, ORDER_STATUS.COMPLETED],
+          WHERE user_id = ? AND status = ? AND delivery_method <> 'fruit') AS first_completed_at,
+        ${UNSENT_GROUP_ROBUX} AS unsent_group_robux`,
+      [userId, ...settingKeys, userId, userId, userId, ORDER_STATUS.COMPLETED, ...UNSENT_GROUP_STATUSES],
       callback
     );
   }

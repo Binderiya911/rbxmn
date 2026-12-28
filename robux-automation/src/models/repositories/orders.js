@@ -51,6 +51,8 @@ function salesFilterParams({ from = null, to = null, search = null, product = nu
   return [from, from, to, to, isFruit, isFruit, search, like, like, like, search];
 }
 
+const { UNSENT_GROUP_ROBUX, UNSENT_GROUP_STATUSES } = require('./unsent-group-robux');
+
 module.exports = (db) => ({
   // Create a game pass
   createGamePass: (userId, name, description, price, robloxGamePassId, callback) => {
@@ -205,6 +207,15 @@ module.exports = (db) => ({
       [orderId, ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED],
       function onSwitched(err) { callback(err, { changes: this?.changes ?? 0 }); }
     );
+  },
+
+  // Robux paid for as VIP but not sent yet, so already spoken for. An order in
+  // FULFILLMENT_PROCESSING is left out: its payout has been issued, and Roblox
+  // has taken it off the group's balance.
+  sumUnsentGroupRobux: (callback) => {
+    db.get(`SELECT ${UNSENT_GROUP_ROBUX} AS total`, UNSENT_GROUP_STATUSES, (err, row) => (
+      callback(err, err ? 0 : Number(row?.total || 0))
+    ));
   },
 
   // Robux committed to Robux Send since `sinceIso`, for one buyer or (with a

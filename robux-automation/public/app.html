@@ -262,19 +262,26 @@
               <div class="stepper" id="order-stepper">
                 <div class="stepper-item is-done" data-step="1"><span class="stepper-dot">1</span><span class="label">Захиалга</span></div>
                 <div class="stepper-item is-active" data-step="2"><span class="stepper-dot">2</span><span class="label">Төлбөр</span></div>
-                <div class="stepper-item" data-step="3"><span class="stepper-dot">3</span><span class="label">Боловсруулж байна</span></div>
+                <div class="stepper-item" data-step="3"><span class="stepper-dot">3</span><span class="label">Хүргэлт</span></div>
                 <div class="stepper-item" data-step="4"><span class="stepper-dot">4</span><span class="label">Дууссан</span></div>
               </div>
 
               <div class="payment-panel-head">
-                <h3 class="h3">Төлбөрөө төлнө үү</h3>
+                <h3 class="h3" id="payment-title">Төлбөрөө төлнө үү</h3>
                 <span class="badge badge-pending" id="payment-status"><i class="dot"></i>Төлбөр хүлээж байна</span>
+              </div>
+
+              <!-- Shown while the group is sending a paid VIP order. -->
+              <div class="order-live" id="order-live" role="status" hidden>
+                <strong><span class="order-spinner" aria-hidden="true"></span><span id="order-live-label"></span></strong>
+                <p id="order-live-note"></p>
+                <span class="order-progress" aria-hidden="true"></span>
               </div>
 
               <p class="bonus-note" id="bonus-note" hidden></p>
 
               <div class="line-item line-item-total">
-                <span>Төлөх дүн</span>
+                <span id="payment-amount-label">Төлөх дүн</span>
                 <strong class="tabular" id="payment-amount">—</strong>
               </div>
               <div class="line-item">
@@ -537,6 +544,7 @@
         <span class="badge" id="order-detail-status"></span>
       </div>
       <p class="detail-note" id="order-detail-note" hidden></p>
+      <span class="order-progress" id="order-detail-progress" aria-hidden="true" hidden></span>
       <dl class="detail-list" id="order-detail-list"></dl>
       <div class="detail-actions">
         <a class="btn btn-primary" id="order-detail-facebook" target="_blank" rel="noopener noreferrer" hidden>Facebook хуудас руу очих</a>

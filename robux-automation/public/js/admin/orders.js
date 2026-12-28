@@ -2,7 +2,7 @@
 import { $, escapeHtml, showResult } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
-import { loadSalesStats, loadSalesList } from './stats.js';
+import { loadSalesStats, refreshSalesList } from './stats.js';
 import { askRejectionReason, confirmDialog, openDialog } from './dialog.js';
 import { productIcon } from './product.js';
 import { setNavCount } from './nav.js';
@@ -303,7 +303,7 @@ async function refreshDashboard() {
   const button = $('refresh-orders');
   button.disabled = true;
   try {
-    await Promise.all([loadOrders(), loadSalesStats().then(loadSalesList)]);
+    await Promise.all([loadOrders(), loadSalesStats().then(refreshSalesList)]);
   } finally {
     button.disabled = false;
   }

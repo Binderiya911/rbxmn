@@ -3,7 +3,7 @@
 <script lang="ts">
 	import { checkout, statusView } from './store.svelte';
 	import { formatMnt, formatNumber } from '../../../public/js/common/format.js';
-	import { canRequestRefund } from '../../../public/js/storefront/order-status-view.js';
+	import { canRequestRefund, SENDING_TEXT } from '../../../public/js/storefront/order-status-view.js';
 	import { fruitContact } from '../../../public/js/common/shop.mjs';
 	import { ART } from '../art';
 
@@ -91,12 +91,12 @@
 	{/if}
 
 	<div class="lp-status" class:is-ok={done || pendingWait} class:is-bad={failed} role="status" aria-live="polite">
-		<strong>{#if checkout.live}<span class="lp-spinner" aria-hidden="true"></span>{/if}{checkout.confirmingPayment ? 'Төлбөрийг шалгаж байна' : checkout.live ? 'Robux илгээж байна' : view.label}</strong>
+		<strong>{#if checkout.live}<span class="lp-spinner" aria-hidden="true"></span>{/if}{checkout.confirmingPayment ? 'Төлбөрийг шалгаж байна' : checkout.live ? SENDING_TEXT.label : view.label}</strong>
 		<p>
 			{#if checkout.confirmingPayment}
 				Төлбөрийн хариу хүлээж байна. Дахин төлөх шаардлагагүй, энэ хуудас өөрөө шинэчлэгдэнэ.
 			{:else if checkout.live}
-				Төлбөр баталгаажлаа. Robux таны хаягт орж байна. Энэ хуудас өөрөө шинэчлэгдэнэ.
+				{SENDING_TEXT.note}
 			{:else if order.status === 'payment_rejected'}
 				{order.rejectionReason ? `Төлбөр татгалзсан: ${order.rejectionReason}.` : 'Төлбөр татгалзсан.'} Дахин төлнө үү.
 			{:else if order.status === 'awaiting_payment'}

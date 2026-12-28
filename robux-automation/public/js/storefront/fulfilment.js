@@ -14,7 +14,7 @@
 // server re-checks everything when the order is placed; this file only
 // decides what the page shows.
 
-import { vipView } from '../common/vip.js';
+import { vipView, vipMaxText } from '../common/vip.js';
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatNumber } from '../common/format.js';
@@ -64,7 +64,7 @@ export function orderBlockedReason() {
     if (!group?.eligible) {
       return groupText(group);
     }
-    return null;
+    return overVipMax() ? vipMaxText(group.maxRobux) : null;
   }
 
   if (state.method === 'robux_send') {
@@ -254,19 +254,45 @@ function renderGroupFields(group) {
   if (!group?.visible) return;
 
   const note = card.querySelector('[data-method-note]');
-  card.classList.toggle('is-locked', !group.eligible);
-  card.setAttribute('aria-disabled', String(!group.eligible));
+  const open = vipOpen();
+  $('method-picker').dataset.vip = open ? 'open' : 'closed';
+  card.classList.toggle('is-locked', !open);
+  card.setAttribute('aria-disabled', String(!open));
   const join = $('group-join-link');
   join.hidden = group.isMember !== false || !group.groupUrl;
   if (group.groupUrl) join.href = group.groupUrl;
 
   const view = vipView(group);
-  note.textContent = group.eligible ? 'Админы оролцоогүй шууд орно' : `🔒 ${view.title}`;
+  note.textContent = open ? 'Админы оролцоогүй шууд орно'
+    : `🔒 ${overVipMax() ? vipMaxText(group.maxRobux) : view.title}`;
   $('group-status-text').textContent = groupText(group);
 }
 
 // VIP is straight away and needs no admin, so nothing else is offered.
-const vipOpen = () => Boolean(state.methods?.group?.visible && state.methods.group.eligible);
+// Closed for an amount above what the group can send right now.
+const overVipMax = () => {
+  const max = state.methods?.group?.eligible ? state.methods.group.maxRobux : null;
+  return max !== null && max !== undefined && selectedPackageRobux() > max;
+};
+const vipOpen = () => Boolean(state.methods?.group?.visible && state.methods.group.eligible) && !overVipMax();
+
+function renderMethodCards() {
+  const { gamepass, group, robuxSend } = state.methods;
+  document.querySelector('#method-picker [data-method="gamepass"]').hidden =
+    Boolean(gamepass?.disabled) || vipOpen();
+  renderGroupFields(group);
+  renderRobuxSendFields(robuxSend);
+}
+
+/** The amount changed, which can open or close VIP. */
+export function syncMethodsToAmount() {
+  if (!state.methods) return;
+  const wasOpen = $('method-picker').dataset.vip === 'open';
+  if (wasOpen === vipOpen()) return;
+  renderMethodCards();
+  setMethod(defaultMethod(state.methods));
+  if (state.methods.robuxSend?.available && !vipOpen()) checkRobuxSendFriend();
+}
 
 function renderRobuxSendFields(send) {
   const card = document.querySelector('#method-picker [data-method="robux_send"]');
@@ -316,7 +342,7 @@ async function checkRobuxSendFriend({ announce = false } = {}) {
 // Which method is selected when the panel first draws: Шууд (group) if it is
 // open (no wait, no cap), else Шуурхай (Robux Send), else the game pass.
 function defaultMethod(methods) {
-  if (methods.group?.visible && methods.group.eligible) return 'group';
+  if (vipOpen()) return 'group';
   if (methods.robuxSend?.available) return 'robux_send';
   if (methods.gamepass?.available || methods.gamepass?.universeIds?.length) return 'gamepass';
   return methods.robuxSend && !methods.robuxSend.disabled ? 'robux_send' : 'gamepass';
@@ -339,10 +365,7 @@ export async function loadFulfillmentRoute() {
     }
 
     state.methods = data.methods;
-    document.querySelector('#method-picker [data-method="gamepass"]').hidden =
-      Boolean(data.methods.gamepass?.disabled) || vipOpen();
-    renderGroupFields(data.methods.group);
-    renderRobuxSendFields(data.methods.robuxSend);
+    renderMethodCards();
 
     // Keep the buyer's own pick across refreshes if it still exists.
     const current = state.method;

@@ -11,7 +11,7 @@ import { formatMnt, formatNumber } from '../common/format.js';
 import { state } from './state.js';
 import { orderBlockedReason, loadExperienceReadiness, loadFulfillmentRoute } from './fulfilment.js';
 import { loadProfile, renderLevel } from './profile.js';
-import { statusView } from './order-status-view.js';
+import { statusView, isSending, QUICK_CHECKS, SENDING_TEXT } from './order-status-view.js';
 import { selectTab } from './tabs.js';
 import { reserveMessengerTab, renderMessengerHandoff, messengerLink, messengerText } from './messenger.js';
 import { setOnlinePayVisible, initOnlinePayButton } from './online-pay.js';
@@ -36,6 +36,33 @@ export function onOrderChanged(callback) {
 export function stopPaymentPolling() {
   if (state.paymentPollTimer) clearTimeout(state.paymentPollTimer);
   state.paymentPollTimer = null;
+}
+
+// Looks left before the panel stops acting as if the Robux land any second.
+let quickChecks = 0;
+
+const TITLES = { pay: 'Төлбөрөө төлнө үү', track: 'Захиалгын явц', done: 'Захиалга дууслаа' };
+
+// Everything the panel shows about where an order is: badge, track, and the
+// moving parts while a paid order is on its way.
+function renderStatus(status, view, method, { fresh = false } = {}) {
+  const live = isSending(status, method) && quickChecks > 0;
+  const paid = ['payment_approved', 'fulfillment_pending', 'fulfillment_processing'].includes(status);
+  $('payment-status').className = `badge ${view.badge}`;
+  $('payment-status').textContent = live ? SENDING_TEXT.label : view.label;
+  $('payment-title').textContent = status === 'completed' ? TITLES.done
+    : CAN_PAY_ONLINE.includes(status) || status === 'requested' ? TITLES.pay : TITLES.track;
+  $('payment-amount-label').textContent = paid || status === 'completed' ? 'Төлсөн дүн' : 'Төлөх дүн';
+  $('order-live').hidden = !live;
+  if (live) {
+    $('order-live-label').textContent = SENDING_TEXT.label;
+    $('order-live-note').textContent = SENDING_TEXT.note;
+  }
+  // statusView: 2 awaiting payment, 3 checking it, 4 delivering, 5 done.
+  setStepper(view.step <= 3 ? 2 : view.step - 1 + (view.step === 5 ? 1 : 0));
+  $('order-stepper').classList.toggle('is-moving', live || paid);
+  $('order-stepper').classList.toggle('is-fresh', fresh && status === 'completed');
+  return live;
 }
 
 function setStepper(stepNumber) {
@@ -75,9 +102,9 @@ function showPaymentPanel(data) {
   $('payment-reference').textContent = data.paymentReference;
   $('payment-amount').textContent = formatMnt(data.amountMnt);
 
-  const view = statusView(data.status || 'awaiting_payment');
-  $('payment-status').className = `badge ${view.badge}`;
-  $('payment-status').textContent = view.label;
+  const status = data.status || 'awaiting_payment';
+  quickChecks = QUICK_CHECKS;
+  renderStatus(status, statusView(status, data.deliveryMethod), data.deliveryMethod);
 
   renderBonusNote(data);
   renderMessengerHandoff({
@@ -88,7 +115,6 @@ function showPaymentPanel(data) {
     amountMnt: data.amountMnt
   });
 
-  setStepper(view.step);
   // A resumed order may already be paid.
   setOnlinePayVisible('', CAN_PAY_ONLINE.includes(data.status || 'awaiting_payment'));
   $('payment-result').hidden = true;
@@ -144,9 +170,7 @@ async function pollPaymentStatus(orderId, lastStatus) {
     }
 
     if (status !== lastStatus) {
-      $('payment-status').className = `badge ${view.badge}`;
-      $('payment-status').textContent = view.label;
-      setStepper(view.step);
+      quickChecks = QUICK_CHECKS;
       setOnlinePayVisible('', CAN_PAY_ONLINE.includes(status));
       // The history list is showing this same order; it must not still be
       // claiming the old status while the panel above it shows the new one.
@@ -167,6 +191,11 @@ async function pollPaymentStatus(orderId, lastStatus) {
       }
     }
 
+    // The live box says this already, and says it better.
+    const live = renderStatus(status, view, order?.delivery_method, { fresh: status !== lastStatus });
+    if (live) $('payment-result').hidden = true;
+    quickChecks -= 1;
+
     if (view.terminal) {
       // The level ring can only have moved on a completed order, and the
       // response already in hand carries it — no second round trip.
@@ -174,7 +203,7 @@ async function pollPaymentStatus(orderId, lastStatus) {
       return;
     }
 
-    state.paymentPollTimer = setTimeout(() => pollPaymentStatus(orderId, status), 4000);
+    state.paymentPollTimer = setTimeout(() => pollPaymentStatus(orderId, status), live ? 2000 : 4000);
   } catch {
     state.paymentPollTimer = setTimeout(() => pollPaymentStatus(orderId, lastStatus), 5000);
   }

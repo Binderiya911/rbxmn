@@ -12,6 +12,13 @@ function day(iso) {
 
 const daysUntil = (iso) => Math.max(1, Math.ceil((new Date(iso) - Date.now()) / 86400000));
 
+/** Why an amount above `max` cannot be bought as VIP right now. */
+export function vipMaxText(max) {
+  return max >= 100
+    ? `Одоогоор ${new Intl.NumberFormat('en-US').format(max)} Robux хүртэл боломжтой. Дүнгээ багасгавал шууд цэнэглэнэ.`
+    : 'Robux түр дууссан байна. Удахгүй нэмэгдэнэ, дараа дахин шалгана уу.';
+}
+
 /** @returns {{ tone: 'open'|'wait'|'blocked', badge: string, title: string, text: string }} */
 export function vipView(vip) {
   const days = Number(vip.requiredDays ?? 14);

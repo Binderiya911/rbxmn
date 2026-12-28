@@ -22,6 +22,7 @@ function createStubDb({ settings = {}, sums = {}, completed = false, friendBot =
       if (userId !== null) return callback(null, sums.buyer || 0);
       callback(null, ageMs < 2 * 24 * 60 * 60 * 1000 ? (sums.botDay || 0) : (sums.botMonth || 0));
     },
+    sumUnsentGroupRobux(callback) { callback(null, sums.unsent || 0); },
     hasCompletedOrder(userId, callback) { callback(null, Boolean(completed)); },
     // completed: false, or how many days ago the first order was delivered.
     getFirstCompletedOrderAt(userId, callback) {
@@ -203,9 +204,10 @@ async function testEnsureFriendshipAcceptsPendingRequest() {
 // Roblox's payout answer decides, not this site's order history: many buyers
 // joined the group long before the site existed.
 async function testShuurhaiFollowsRoblox() {
-  const real = { ...{ isGroupMember: RobloxGroup.isGroupMember, getPayoutEligibility: RobloxGroup.getPayoutEligibility } };
-  const place = async (member, payout, robloxId) => {
-    const db = createStubDb({ completed: false, settings: { group_id: '123', group_membership_days: '14' } });
+  const real = { ...{ isGroupMember: RobloxGroup.isGroupMember, getPayoutEligibility: RobloxGroup.getPayoutEligibility, getGroupFunds: RobloxGroup.getGroupFunds } };
+  RobloxGroup.getGroupFunds = async () => 150;
+  const place = async (member, payout, robloxId, unsent = 0) => {
+    const db = createStubDb({ sums: { unsent }, completed: false, settings: { group_id: '123', group_membership_days: '14' } });
     const joined = { user_id: 7, joined_at: new Date(Date.now() - 3 * 86400000).toISOString(), source: 'audit_log' };
     Object.assign(db, {
       getUserById: (id, cb) => cb(null, { id, roblox_id: robloxId }),
@@ -225,6 +227,10 @@ async function testShuurhaiFollowsRoblox() {
     const open = await place(true, 'Eligible', '601');
     assert.equal(open.res.statusCode, 200, JSON.stringify(open.res.body));
     assert.equal(open.created, 1, 'no earlier order here is needed');
+    const tooBig = await place(true, 'Eligible', '604', 100);
+    assert.equal(tooBig.res.statusCode, 409);
+    assert.equal(tooBig.res.body.reason, 'group_balance_low');
+    assert.equal(tooBig.created, 0, 'an order the group cannot cover is never created');
     for (const [member, payout, id] of [[true, 'PayoutRestricted', '602'], [false, 'NotInGroup', '603']]) {
       const refused = await place(member, payout, id);
       assert.equal(refused.res.statusCode, 403);
