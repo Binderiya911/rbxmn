@@ -394,3 +394,46 @@ body.lp .btn-ghost:hover { background: var(--lp-blue-soft); }
 
   .facts dd { margin-bottom: 0.5rem; }
 }
+
+/* ---------- the game guide: numbered steps with screenshots ---------- */
+
+.guide-steps { display: grid; gap: 0.8rem; margin: 0; padding: 0; list-style: none; counter-reset: guide; }
+
+.guide-step { position: relative; display: grid; gap: 0.5rem; padding-left: 3.4rem; counter-increment: guide; }
+
+.guide-step::before {
+  content: counter(guide);
+  position: absolute;
+  left: 1.1rem;
+  top: 1.05rem;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--lp-blue);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.guide-step h3 { margin: 0; font-size: 1.05rem; font-weight: 900; }
+
+.guide-step p { max-width: 68ch; margin: 0; color: var(--lp-muted); font-size: 0.92rem; font-weight: 600; line-height: 1.55; }
+
+.guide-step a { color: var(--lp-blue); font-weight: 800; }
+
+.guide-shot { display: block; width: 100%; max-width: 640px; height: auto; margin-top: 0.3rem; border-radius: 14px; }
+
+.guide-shot.is-small { max-width: 330px; }
+
+.guide-art { display: block; width: 100%; max-width: 280px; height: auto; border-radius: 18px; }
+
+.section-title + .guide-art { margin-bottom: 0.9rem; }
+
+.guide-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 280px)); gap: 0.7rem; }
+
+@media (max-width: 600px) {
+  .guide-step { padding-left: 1rem; }
+  .guide-step h3 { padding-left: 2.2rem; line-height: 1.6rem; }
+}

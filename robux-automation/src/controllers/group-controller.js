@@ -1,6 +1,7 @@
 const { hasDeliveredOrder } = require('../services/group-eligibility');
 const { loadBuyerContext } = require('../services/buyer-context');
 const { checkBuyerVip } = require('../services/group-delivery');
+const { vipCapacity } = require('../services/group-balance');
 const { getMethodSwitches, isMethodEnabled } = require('../services/delivery-methods');
 const { messengerUrl, contactUrl } = require('../services/manual-route');
 const robuxSend = require('../services/robux-send');
@@ -84,7 +85,11 @@ class GroupController {
 
       // A buyer who just pressed "join" on Roblox has a pending request, not a
       // membership. It is accepted now, so the clock starts this minute.
-      const vip = await checkBuyerVip(db, user, groupId);
+      // The bot takes up their friend request in the same visit.
+      const [vip] = await Promise.all([
+        checkBuyerVip(db, user, groupId),
+        robuxSend.acceptWaitingFriend(db, user.roblox_id)
+      ]);
 
       // The URL is only handed to someone who still needs it: a buyer who is
       // not a member yet and is being asked to join.
@@ -145,8 +150,18 @@ class GroupController {
     if (!groupId) return { visible: false };
     const groupUrl = `https://www.roblox.com/groups/${groupId}`;
     try {
-      const vip = await checkBuyerVip(db, user, groupId);
-      return { visible: true, ...describeVip(vip, await hasDeliveredOrder(db, user.id)), groupUrl };
+      const [vip, capacity] = await Promise.all([
+        checkBuyerVip(db, user, groupId),
+        vipCapacity(db, groupId)
+      ]);
+      return {
+        visible: true,
+        ...describeVip(vip, await hasDeliveredOrder(db, user.id)),
+        // The largest VIP order right now, in the hundreds the messages use;
+        // null when unknown. Only someone who could place one is told.
+        maxRobux: vip.eligible && capacity !== null ? Math.floor(capacity / 100) * 100 : null,
+        groupUrl
+      };
     } catch (error) {
       console.error('Group eligibility check failed:', error.message);
       return { visible: true, eligible: false, error: true, status: 'unknown', groupUrl };

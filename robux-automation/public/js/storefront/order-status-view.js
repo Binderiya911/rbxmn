@@ -75,6 +75,17 @@ const UNKNOWN_VIEW = {
   label: 'Хуучин захиалга', badge: '', tone: '', step: 5, terminal: true
 };
 
+// Paid as VIP: the group sends it within seconds, so the page watches closely
+// and looks busy — for a while. QUICK_CHECKS is how many looks that lasts; an
+// order still waiting after that says so instead.
+const SENDING = ['payment_submitted', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
+export const isSending = (status, method) => method === 'group' && SENDING.includes(status);
+export const QUICK_CHECKS = 30;
+export const SENDING_TEXT = {
+  label: 'Robux илгээж байна',
+  note: 'Төлбөр баталгаажлаа. Robux таны хаягт орж байна. Энэ хуудас өөрөө шинэчлэгдэнэ.'
+};
+
 // Fulfillment pending is our queue. Only a completed pass sale starts Roblox's hold.
 export function canRequestRefund(status, method, reference) {
   return method === 'gamepass' && /^RBX-/.test(reference || '') &&

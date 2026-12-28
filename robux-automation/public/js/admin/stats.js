@@ -227,6 +227,11 @@ export function initSales() {
 
 // Runs after loadSalesStats, which is what fills in the preset ranges the
 // opening search reads.
+let listLoaded = false;
 export async function loadSalesList() {
+  listLoaded = true;
   await loadSales();
 }
+
+/** For the refresh button: nothing to redraw until the view has been opened. */
+export const refreshSalesList = () => (listLoaded ? loadSales() : null);

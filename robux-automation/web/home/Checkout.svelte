@@ -11,6 +11,7 @@
 	import MethodList from './checkout/MethodList.svelte';
 	import OrderView from './checkout/OrderView.svelte';
 	import JoinPrompt from './checkout/JoinPrompt.svelte';
+	import GamePrompt from './checkout/GamePrompt.svelte';
 	import { formatNumber } from '../../public/js/common/format.js';
 
 	let busy = $state(false);
@@ -163,3 +164,4 @@
 </div>
 
 <JoinPrompt />
+<GamePrompt />

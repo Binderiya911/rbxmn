@@ -6,6 +6,7 @@ const { applyConfirmedPayment } = require('../services/payments');
 const { attemptGroupDelivery, checkBuyerVip } = require('../services/group-delivery');
 const { loadBuyerContext } = require('../services/buyer-context');
 const { VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
+const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
 const { contactUrl } = require('../services/manual-route');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
@@ -68,7 +69,17 @@ class PaymentController {
         return { payoutRestricted: true };
       }
 
-      if (order.delivery_method !== 'group' && eligibility.eligible) {
+      if (!eligibility.eligible) return {};
+
+      // More than the group holds would leave the buyer waiting for a top-up:
+      // refuse a VIP order, and leave any other order on its own method.
+      const tooMuch = overCapacityMessage(
+        Number(order.delivered_robux || order.price),
+        await vipCapacity(db, groupId, { fresh: true })
+      );
+      if (tooMuch) return order.delivery_method === 'group' ? { overCapacity: tooMuch } : {};
+
+      if (order.delivery_method !== 'group') {
         await new Promise((resolve, reject) => {
           this.dbHelpers.switchOrderToGroup(order.id, (error) => (error ? reject(error) : resolve()));
         });
@@ -180,6 +191,10 @@ class PaymentController {
           error: VIP_INELIGIBLE_MESSAGE,
           reason: 'payout_restricted'
         });
+      }
+
+      if (gate.overCapacity) {
+        return res.status(409).json({ success: false, error: gate.overCapacity, reason: 'group_balance_low' });
       }
 
       await this.startCheckout(res, {

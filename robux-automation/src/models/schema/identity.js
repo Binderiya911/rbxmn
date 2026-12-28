@@ -6,17 +6,21 @@ const { run, seedSettings } = require('./helpers');
 module.exports = function applyIdentitySchema(db) {
   run(db, 'phone_links table', `CREATE TABLE IF NOT EXISTS phone_links (
     id SERIAL PRIMARY KEY,
-    phone_number TEXT UNIQUE NOT NULL,
+    phone_number TEXT NOT NULL,
     user_id INTEGER NOT NULL,
     verified BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users (id)
   )`);
 
-  // One Roblox account (user_id) can only ever hold one phone number — this
-  // is what stops a levelled-up/discounted identity from being spread across
-  // multiple Roblox accounts. Enforced as an index rather than a column
-  // constraint since the table may already exist from an earlier version.
+  // One phone may serve several Roblox accounts: a family shares it. Tables
+  // from before that rule changed still carry the UNIQUE constraint.
+  run(db, 'phone_links shared numbers',
+    'ALTER TABLE phone_links DROP CONSTRAINT IF EXISTS phone_links_phone_number_key');
+
+  // An account (user_id) still holds only one phone number. Enforced as an
+  // index rather than a column constraint since the table may already exist
+  // from an earlier version.
   run(db, 'phone_links user_id unique index',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_phone_links_user_id ON phone_links (user_id)');
 

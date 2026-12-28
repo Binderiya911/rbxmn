@@ -22,6 +22,7 @@ import { resumeGiftCard } from './gift-cards.js';
 // The entry whose action button is on screen. Held rather than closed over so
 // the listener can be bound once, at init, instead of per open.
 let openEntry = null;
+let refreshList = null;
 
 const KIND_LABEL = { order: 'Захиалга', gift: 'Бэлгийн карт' };
 
@@ -55,6 +56,19 @@ function actionFor(entry) {
 export function openOrderDetail(entry, refresh) {
   const dialog = $('order-detail');
   if (!dialog) return;
+  refreshList = refresh;
+  draw(entry);
+  dialog.showModal();
+}
+
+/** The list was fetched again: redraw the open record if it moved on. */
+export function updateOrderDetail(entries) {
+  if (!openEntry) return;
+  const entry = entries.find((candidate) => candidate.key === openEntry.key);
+  if (entry && (entry.status !== openEntry.status || entry.sending !== openEntry.sending)) draw(entry);
+}
+
+function draw(entry) {
   openEntry = entry;
 
   $('order-detail-kind').textContent = KIND_LABEL[entry.kind] || 'Захиалга';
@@ -70,7 +84,9 @@ export function openOrderDetail(entry, refresh) {
   const noteEl = $('order-detail-note');
   noteEl.hidden = !note;
   noteEl.textContent = note;
-  noteEl.dataset.tone = entry.rejectionReason || entry.view.tone === 'danger' ? 'danger' : '';
+  noteEl.dataset.tone = entry.sending ? 'live' : entry.rejectionReason || entry.view.tone === 'danger' ? 'danger' : '';
+
+  $('order-detail-progress').hidden = !entry.sending;
 
   $('order-detail-list').innerHTML = [
     field('Огноо', entry.createdAt ? formatStoredDateTime(entry.createdAt) : ''),
@@ -111,7 +127,7 @@ export function openOrderDetail(entry, refresh) {
     } catch (error) {
       if (openEntry === entry) noteEl.textContent = error.message;
     } finally {
-      await refresh?.();
+      await refreshList?.();
     }
   };
 
@@ -119,8 +135,6 @@ export function openOrderDetail(entry, refresh) {
   const actionButton = $('order-detail-action');
   actionButton.hidden = !action;
   if (action) actionButton.textContent = action.label;
-
-  dialog.showModal();
 }
 
 export function initOrderDetail() {

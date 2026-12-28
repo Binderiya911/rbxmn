@@ -178,6 +178,39 @@ async function ensureFriendship(bot, buyerRobloxId) {
   return 'not_friends';
 }
 
+// Accepts this customer's friend request, if one is waiting, while they use
+// the site. Runs whatever the Robux Send switch says: the friendship is also
+// what lets a customer invite the bot to their own game.
+//
+// Only ever about the signed-in customer, so strangers' requests stay
+// untouched. Asked at most once a minute per customer, because the page polls
+// while they join the group, and never slow or fatal to the caller.
+const FRIEND_CHECK_INTERVAL_MS = 60 * 1000;
+const FRIEND_CHECK_WAIT_MS = 5000;
+const friendChecks = new Map();
+
+async function acceptWaitingFriend(dbHelpers, buyerRobloxId, now = Date.now()) {
+  const buyerId = String(buyerRobloxId || '');
+  if (now - (friendChecks.get(buyerId) ?? -Infinity) < FRIEND_CHECK_INTERVAL_MS) return null;
+  if (friendChecks.size > 5000) friendChecks.clear();
+  friendChecks.set(buyerId, now);
+
+  let timer;
+  try {
+    const bot = await promisify(dbHelpers, 'getActiveSellerBot');
+    if (!bot?.cookie || String(bot.roblox_id) === buyerId) return null;
+    return await Promise.race([
+      ensureFriendship(bot, buyerId),
+      new Promise((resolve) => { timer = setTimeout(resolve, FRIEND_CHECK_WAIT_MS, null); })
+    ]);
+  } catch (error) {
+    console.error('Accepting a friend request failed:', error.response?.status || error.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The send (Phase 2)
 // ---------------------------------------------------------------------------
@@ -200,6 +233,7 @@ module.exports = {
   getUsage,
   refusalFor,
   ensureFriendship,
+  acceptWaitingFriend,
   botProfileUrl,
   sendRobux
 };

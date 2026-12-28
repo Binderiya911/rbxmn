@@ -22,6 +22,7 @@ function createStubDb({ settings = {}, sums = {}, completed = false, friendBot =
       if (userId !== null) return callback(null, sums.buyer || 0);
       callback(null, ageMs < 2 * 24 * 60 * 60 * 1000 ? (sums.botDay || 0) : (sums.botMonth || 0));
     },
+    sumUnsentGroupRobux(callback) { callback(null, sums.unsent || 0); },
     hasCompletedOrder(userId, callback) { callback(null, Boolean(completed)); },
     // completed: false, or how many days ago the first order was delivered.
     getFirstCompletedOrderAt(userId, callback) {
@@ -200,12 +201,47 @@ async function testEnsureFriendshipAcceptsPendingRequest() {
   console.log('  ✓ a pending friend request to the bot is accepted automatically');
 }
 
+// Every visit by a signed-in customer takes up their request, once a minute,
+// and a Roblox failure never reaches the page.
+async function testVisitAcceptsWaitingFriend() {
+  const original = { get: axios.get, post: axios.post, csrf: RobloxGroup.withCsrf, error: console.error };
+  let lookups = 0;
+  const accepted = [];
+  axios.get = async (url, options) => {
+    lookups += 1;
+    if (options.params.userIds === '777') throw new Error('Roblox down');
+    return { data: { data: [{ id: Number(options.params.userIds), status: 'RequestReceived' }] } };
+  };
+  axios.post = async (url) => { accepted.push(url); return { data: {} }; };
+  RobloxGroup.withCsrf = async (cookie, send) => send('tok', {});
+  console.error = () => {};
+  const db = { getActiveSellerBot: (cb) => cb(null, { roblox_id: '9001', cookie: 'c' }) };
+  try {
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '556', 1000), 'friends');
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '556', 30000), null, 'polling does not ask again');
+    assert.equal(lookups, 1);
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '556', 62000), 'friends');
+    assert.deepEqual([...new Set(accepted)], ['https://friends.roblox.com/v1/users/556/accept-friend-request']);
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '777', 1000), null, 'a Roblox failure is swallowed');
+    assert.equal(await robuxSend.acceptWaitingFriend(db, '9001', 1000), null, 'the bot is not its own friend');
+    assert.equal(await robuxSend.acceptWaitingFriend({ getActiveSellerBot: (cb) => cb(null, undefined) }, '558', 1000), null);
+    assert.equal(lookups, 3);
+  } finally {
+    axios.get = original.get;
+    axios.post = original.post;
+    RobloxGroup.withCsrf = original.csrf;
+    console.error = original.error;
+  }
+  console.log('  ✓ a visit accepts the customer\'s waiting friend request');
+}
+
 // Roblox's payout answer decides, not this site's order history: many buyers
 // joined the group long before the site existed.
 async function testShuurhaiFollowsRoblox() {
-  const real = { ...{ isGroupMember: RobloxGroup.isGroupMember, getPayoutEligibility: RobloxGroup.getPayoutEligibility } };
-  const place = async (member, payout, robloxId) => {
-    const db = createStubDb({ completed: false, settings: { group_id: '123', group_membership_days: '14' } });
+  const real = { ...{ isGroupMember: RobloxGroup.isGroupMember, getPayoutEligibility: RobloxGroup.getPayoutEligibility, getGroupFunds: RobloxGroup.getGroupFunds } };
+  RobloxGroup.getGroupFunds = async () => 150;
+  const place = async (member, payout, robloxId, unsent = 0) => {
+    const db = createStubDb({ sums: { unsent }, completed: false, settings: { group_id: '123', group_membership_days: '14' } });
     const joined = { user_id: 7, joined_at: new Date(Date.now() - 3 * 86400000).toISOString(), source: 'audit_log' };
     Object.assign(db, {
       getUserById: (id, cb) => cb(null, { id, roblox_id: robloxId }),
@@ -225,6 +261,10 @@ async function testShuurhaiFollowsRoblox() {
     const open = await place(true, 'Eligible', '601');
     assert.equal(open.res.statusCode, 200, JSON.stringify(open.res.body));
     assert.equal(open.created, 1, 'no earlier order here is needed');
+    const tooBig = await place(true, 'Eligible', '604', 100);
+    assert.equal(tooBig.res.statusCode, 409);
+    assert.equal(tooBig.res.body.reason, 'group_balance_low');
+    assert.equal(tooBig.created, 0, 'an order the group cannot cover is never created');
     for (const [member, payout, id] of [[true, 'PayoutRestricted', '602'], [false, 'NotInGroup', '603']]) {
       const refused = await place(member, payout, id);
       assert.equal(refused.res.statusCode, 403);
@@ -253,6 +293,7 @@ async function run() {
   await testFriendCheckFailureFailsClosed();
   await testNoBotRefused();
   await testEnsureFriendshipAcceptsPendingRequest();
+  await testVisitAcceptsWaitingFriend();
   await testShuurhaiFollowsRoblox();
   await testSetLimitsValidates();
   console.log('Robux Send tests passed');

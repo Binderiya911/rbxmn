@@ -30,14 +30,17 @@
 <svelte:window onfocus={() => checkout.returnedFromGroup()} />
 <svelte:document onvisibilitychange={() => checkout.returnedFromGroup()} />
 
-<dialog class="lp-modal" bind:this={dialog} onclose={() => {checkout.joinPrompt = null;error='';}} aria-labelledby="join-title">
+<dialog class="lp-modal" bind:this={dialog} onclose={() => {checkout.closeJoinPrompt();error='';}} aria-labelledby="join-title">
 	<h3 id="join-title">Манай группд нэгдэнэ үү</h3>
-	<p><b>@{checkout.username}</b> аккаунтаар Roblox дээр <b>Join</b> дарж группт нэгдээд энэ цонх руу буцаж ирээрэй. Төлбөр автоматаар үргэлжилнэ.</p>
+	<p><b>@{checkout.username}</b> аккаунтаар Roblox дээр <b>Join</b> дарна уу. Нэгдмэгц энэ хуудас өөрөө мэдээд төлбөр рүү шилжинэ. Дараа нь Roblox-ийн цонхоо хаахад болно.</p>
 	<p>Энэ захиалгаа одоо төлж болно. Группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ.</p>
+	{#if checkout.watchingJoin && !checkout.confirmingJoin}
+		<p class="lp-join-wait" role="status"><span class="lp-spinner" aria-hidden="true"></span> Таныг группд нэгдэхийг хүлээж байна…</p>
+	{/if}
 	{#if !checkout.confirmingJoin && (checkout.joinPrompt?.error || error)}
 		<p class="lp-note is-error" role="alert">{checkout.joinPrompt?.error || error}</p>
 	{/if}
-	<button type="button" class="lp-cta" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
+	<button type="button" class="lp-cta" onclick={() => checkout.joinGroup()}>{checkout.watchingJoin ? 'Группийн хуудсыг дахин нээх' : 'Группд нэгдэх'}</button>
 	<button type="button" class="lp-ghost lp-wide" onclick={proceed} disabled={busy || checkout.confirmingJoin}>{busy || checkout.confirmingJoin ? 'Шалгаж байна…' : 'Нэгдсэн, үргэлжлүүлэх'}</button>
-	<button type="button" class="lp-link" onclick={() => (checkout.joinPrompt = null)}>Хаах</button>
+	<button type="button" class="lp-link" onclick={() => checkout.closeJoinPrompt()}>Хаах</button>
 </dialog>

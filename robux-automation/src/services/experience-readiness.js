@@ -2,6 +2,11 @@
 //
 // A pass can only be bought from its experience's Store tab when that
 // experience is public AND age-rated 16+ (confirmed by hand, 2026-11-18).
+//
+// A game released through Manage audience is 16+ ("Content May Vary") by
+// itself. Filling in the long content rating questionnaire replaces that with
+// a rating of its own, and Roblox then reports no minimum age — so buyers are
+// told to leave it alone (public/game-guide.html).
 // Both are required. The buyer sets them on Creator Dashboard and we verify
 // here, from Roblox, every time.
 //
@@ -59,7 +64,7 @@ function readinessMessage(readiness) {
   const steps = [];
   if (readiness.missing.includes('public')) steps.push('Manage Audience дээр Public болгох');
   if (readiness.missing.includes('age')) {
-    steps.push(`насны үнэлгээг (Maturity & Compliance асуулга) ${readiness.requiredAge}+ болгох`);
+    steps.push(`${readiness.requiredAge}+ ангилалтай тоглоом сонгох (заавар: rbx.mn/game-guide)`);
   }
   return `Захиалга үүсгэхийн өмнө Creator Dashboard дээр тоглоомоо ${steps.join(', мөн ')} хэрэгтэй.`;
 }

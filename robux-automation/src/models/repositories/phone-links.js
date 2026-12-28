@@ -1,11 +1,8 @@
-// One phone number to one Roblox account. The UNIQUE index is what stops a single
-// discount level being spread across several accounts.
+// Each Roblox account holds one phone number; a family may share the number
+// between several accounts.
 module.exports = (db) => ({
-  // Link phone number to user. Plain INSERT (not OR REPLACE) so it fails
-  // outright — via the UNIQUE constraints — if that phone is already linked
-  // to a different user, or if this user already has a different phone
-  // linked. That's the enforcement: 1 phone <-> 1 Roblox account, permanently,
-  // until an admin unlinks it.
+  // Plain INSERT (not OR REPLACE), so it fails on the user_id index if this
+  // account already has a phone. Only an admin can unlink it.
   linkPhoneNumber: (phoneNumber, userId, callback) => {
     const sql = `INSERT INTO phone_links (phone_number, user_id) VALUES (?, ?)`;
     db.run(sql, [phoneNumber, userId], function(err) {
@@ -13,30 +10,6 @@ module.exports = (db) => ({
         callback(err, null);
       } else {
         callback(null, { id: this.lastID, phoneNumber, userId });
-      }
-    });
-  },
-
-  // Get user by phone number
-  getUserByPhoneNumber: (phoneNumber, callback) => {
-    const sql = `SELECT u.* FROM users u JOIN phone_links p ON u.id = p.user_id WHERE p.phone_number = ?`;
-    db.get(sql, [phoneNumber], (err, row) => {
-      if (err) {
-        callback(err, null);
-      } else {
-        callback(null, row);
-      }
-    });
-  },
-
-  // Check if phone number is already linked
-  isPhoneNumberLinked: (phoneNumber, callback) => {
-    const sql = `SELECT COUNT(*) as count FROM phone_links WHERE phone_number = ?`;
-    db.get(sql, [phoneNumber], (err, row) => {
-      if (err) {
-        callback(err, null);
-      } else {
-        callback(null, row.count > 0);
       }
     });
   },

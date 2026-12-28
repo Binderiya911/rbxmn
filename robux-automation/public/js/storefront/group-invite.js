@@ -1,4 +1,6 @@
 // "Join our group" — asked only when the buyer presses «Төлөх».
+// While the group page is open we keep asking whether they have joined, and
+// carry on by ourselves once they have.
 //
 // The server checks membership before it opens the payment page
 // (/orders/:id/checkout). A buyer who is not in our Roblox group gets a
@@ -7,6 +9,8 @@
 // second press goes straight through to payment.
 
 import { $, showResult, setLoading } from '../common/dom.js';
+import { openGroupWindow, watchForJoin } from '../common/join-watch.js';
+import { loadFulfillmentRoute } from './fulfilment.js';
 
 let retryPay = null;
 
@@ -33,12 +37,28 @@ export function initGroupInvite() {
 
   // Back from the group page: check again without another press.
   let awaitingJoin = false;
+  let stopWatch = () => {};
+  const carryOn = () => { if (dialog.open) $('group-join-continue').click(); };
   const returned = () => {
     if (!awaitingJoin || document.hidden) return;
     awaitingJoin = false;
-    if (dialog.open) $('group-join-continue').click();
+    carryOn();
   };
-  $('join-dialog-link').addEventListener('click', () => { awaitingJoin = true; });
+  const openAndWatch = (event, onJoined) => {
+    const url = event.currentTarget.href;
+    event.preventDefault();
+    openGroupWindow(url);
+    stopWatch();
+    stopWatch = watchForJoin(onJoined);
+  };
+  $('join-dialog-link').addEventListener('click', (event) => {
+    awaitingJoin = true;
+    openAndWatch(event, carryOn);
+    showResult($('group-join-result'), 'Таныг группд нэгдэхийг хүлээж байна…');
+  });
+  // The same link beside the VIP card: nothing to pay yet, only a refresh.
+  $('group-join-link').addEventListener('click', (event) => openAndWatch(event, loadFulfillmentRoute));
+  dialog.addEventListener('close', () => stopWatch());
   window.addEventListener('focus', returned);
   document.addEventListener('visibilitychange', returned);
 

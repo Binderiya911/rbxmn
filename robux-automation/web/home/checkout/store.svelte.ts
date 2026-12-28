@@ -5,9 +5,10 @@
 import { request, jsonBody } from '../../../public/js/common/api.js';
 import { confirmTopup, rememberCheckout, takeCheckout } from '../../../public/js/storefront/confirm-topup.js';
 import { signInHere } from '../../../public/js/storefront/oauth.js';
-import { statusView, isOpen } from '../../../public/js/storefront/order-status-view.js';
+import { openGroupWindow, watchForJoin } from '../../../public/js/common/join-watch.js';
+import { statusView, isOpen, isSending, QUICK_CHECKS } from '../../../public/js/storefront/order-status-view.js';
 import { takeIntent, rememberIntent } from '../../../public/js/storefront/topup.js';
-import { vipView } from '../../../public/js/common/vip.js';
+import { vipView, vipMaxText } from '../../../public/js/common/vip.js';
 import { quoteRobux, parseAmount, fruitById } from '../../../public/js/common/shop.mjs';
 export const RETURN_PATH = '/#checkout';
 
@@ -49,10 +50,11 @@ export type Access = {
     daysRemaining: number;
     requiredDays: number;
     groupUrl: string | null;
-    /** Closed to new accounts until their first purchase here is 14 days old. */
+    /** The most the group can send right now; null when not known. */
+    maxRobux: number | null;
   };
   send: { available: boolean; disabled: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null; profileUrl?: string };
-  /** needsGame: open, but the buyer shared no game with us at sign-in. */
+  /** Open unless an admin switched it off. needsGame: no game shared with us yet. */
   pending: { available: boolean; needsGame: boolean; universeIds?: string[]; reason: string };
 };
 
@@ -103,10 +105,6 @@ const fromRow = (row: OrderRow): Order => ({
 
 const formatN = (n: number) => new Intl.NumberFormat('mn-MN').format(n);
 
-/** Paid, and the group is about to send it. */
-const SENDING = ['payment_submitted', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
-const QUICK_POLLS = 30;
-
 class Checkout {
 
   shop = $state<'robux' | 'fruit'>('robux');
@@ -154,12 +152,17 @@ class Checkout {
 
   /** Something happens within seconds, so the page should look like it. */
   live = $derived(Boolean(this.order && !this.statusError && (this.confirmingPayment
-    || (this.order.method === 'group' && SENDING.includes(this.order.status) && this.quickPolls > 0))));
+    || (isSending(this.order.status, this.order.method) && this.quickPolls > 0))));
 
   /** Set when «Төлөх» was refused because the buyer is not in our group. */
   private awaitingJoin = false;
   confirmingJoin = $state(false);
+  /** The group page is open and we are asking whether they have joined. */
+  watchingJoin = $state(false);
+  private stopJoinWatch: (() => void) | null = null;
   joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
+  /** What the pending route still needs from the buyer's own game. */
+  gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; message: string } | null>(null);
   /** Our Facebook page, for admin-delivered orders once paid. */
   contactUrl = $state<string | null>(null);
 
@@ -185,14 +188,16 @@ class Checkout {
     const robux = this.selected ? this.selected.robuxAmount + this.bonusFor(this.selected) : 0;
     const sendCap = a ? Math.min(a.send.dailyLeft, a.send.monthlyLeft) : 0;
 
+    const vipMax = a?.group.unlocked ? a.group.maxRobux : null;
+    const overMax = vipMax !== null && robux > vipMax;
     const group: MethodView = {
       id: 'group',
       title: 'Шууд цэнэглэлт',
       tag: 'VIP',
       eta: 'Төлбөр баталгаажмагц шууд',
       detail: 'Админд бичих шаардлагагүй. Группээр автоматаар орно.',
-      available: Boolean(a?.group.unlocked),
-      reason: this.groupReason()
+      available: Boolean(a?.group.unlocked) && !overMax,
+      reason: overMax ? vipMaxText(vipMax!) : this.groupReason()
     };
 
     const send: MethodView = {
@@ -233,13 +238,15 @@ class Checkout {
     return `${title} ${text}`;
   }
 
-  /** Prefer VIP, then self-service before the admin-assisted route. */
+  /** Prefer VIP, then what works right now, then what needs a game first. */
   private autoPick() {
     if (this.methodPinned) {
       const current = this.methods.find((m) => m.id === this.method);
       if (current?.available) return;
     }
-    this.method = this.methods.find((m) => m.available)?.id ?? null;
+    const open = this.methods.filter((m) => m.available);
+    const ready = open.find((m) => m.id !== 'gamepass' || !this.access?.pending.needsGame);
+    this.method = (ready || open[0])?.id ?? null;
   }
 
   // ------------------------------------------------------------------
@@ -252,7 +259,14 @@ class Checkout {
 
     const intent = takeIntent();
     if (intent?.kind === 'fruit' && fruitById(intent.fruitId)) this.chooseFruit(intent.fruitId);
-    else if (intent?.kind === 'quantity' && quoteRobux(intent.value)) this.enterAmount(String(intent.value));
+    else if (intent?.kind === 'quantity' && quoteRobux(intent.value)) {
+      // Back from choosing a game: keep the method they went for.
+      if (intent.method) {
+        this.method = intent.method;
+        this.methodPinned = true;
+      }
+      this.enterAmount(String(intent.value));
+    }
     else if (new URLSearchParams(location.search).get('shop') === 'fruit') this.changeShop('fruit');
   }
 
@@ -342,6 +356,11 @@ class Checkout {
     this.methodPinned = true;
   }
 
+  /** The picked method runs on a game, and none has been shared with us. */
+  get needsGame() {
+    return this.method === 'gamepass' && Boolean(this.access?.pending.needsGame);
+  }
+
   /** Where VIP stands, asked as soon as the buyer is signed in. Moves no Robux. */
   async loadVip() {
     if (this.vipState === 'checking') return;
@@ -391,7 +410,8 @@ class Checkout {
         member: Boolean(m?.group?.isMember),
         daysRemaining: Number(m?.group?.daysRemaining ?? 14),
         requiredDays: Number(m?.group?.requiredDays ?? 14),
-        groupUrl: m?.group?.groupUrl || null
+        groupUrl: m?.group?.groupUrl || null,
+        maxRobux: m?.group?.maxRobux ?? null
       },
       send: {
         available: Boolean(send?.available),
@@ -404,32 +424,56 @@ class Checkout {
         friend: sendFriend
       },
       pending: {
-        available: Boolean(m?.gamepass && !m.gamepass.disabled && m.gamepass.universeIds?.length),
+        available: Boolean(m?.gamepass && !m.gamepass.disabled),
         needsGame: Boolean(m?.gamepass && !m.gamepass.disabled && !m.gamepass.universeIds?.length),
         universeIds: m.gamepass?.universeIds || [],
-        reason: m?.gamepass?.disabled
-          ? 'Одоогоор боломжгүй байна.'
-          : 'Roblox-д нэвтрэхдээ тоглоомоо сонгоогүй байна. Доорх товчоор дахин нэвтэрч тоглоомоо тэмдэглээд зөвшөөрнө үү.'
+        reason: 'Одоогоор боломжгүй байна.'
       }
     };
   }
 
-  /** Opens the group page. Joining is pressed there; coming back carries on. */
+  /** Opens the group page, then carries on by itself once they have joined. */
   joinGroup() {
     const url = this.joinPrompt?.groupUrl || this.vip?.groupUrl || this.access?.group.groupUrl;
     if (!url) return;
     this.awaitingJoin = true;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    this.watchingJoin = true;
+    openGroupWindow(url);
+    this.stopJoinWatch?.();
+    this.stopJoinWatch = watchForJoin(
+      () => { this.endJoinWatch(); this.afterJoin(); },
+      () => this.endJoinWatch()
+    );
+  }
+
+  private endJoinWatch() {
+    this.stopJoinWatch?.();
+    this.stopJoinWatch = null;
+    this.watchingJoin = false;
+  }
+
+  closeJoinPrompt() {
+    this.joinPrompt = null;
+    this.endJoinWatch();
   }
 
   /**
-   * The buyer is back on our tab after the group page. With an order waiting,
-   * go on to its payment; otherwise only refresh what they can use. Roblox can
-   * take a few seconds to show a new member, hence the repeats.
+   * The buyer is back on our tab after the group page. Checked at once rather
+   * than at the next beat of the watch.
    */
   async returnedFromGroup() {
     if (!this.awaitingJoin || document.hidden) return;
     this.awaitingJoin = false;
+    await this.afterJoin();
+  }
+
+  /**
+   * With an order waiting, go on to its payment; otherwise only refresh what
+   * they can use. Roblox can take a few seconds to show a new member, hence
+   * the repeats.
+   */
+  private async afterJoin() {
+    if (this.confirmingJoin) return;
     if (!this.joinPrompt) {
       if (this.session !== 'in') return;
       if (this.phone === 'linked') await this.checkAccess();
@@ -446,6 +490,7 @@ class Checkout {
       if (this.joinPrompt) this.joinPrompt.error = (e as Error).message;
     } finally {
       this.confirmingJoin = false;
+      if (!this.joinPrompt) this.endJoinWatch();
     }
   }
 
@@ -459,7 +504,7 @@ class Checkout {
 
   async signIn() {
     if (this.fruit) rememberIntent({kind:'fruit', fruitId:this.fruit.id});
-    else if (this.selected) rememberIntent({kind:'quantity', value:this.selected.robuxAmount});
+    else if (this.selected) rememberIntent({kind:'quantity', value:this.selected.robuxAmount, method:this.methodPinned ? this.method : null});
     await signInHere(RETURN_PATH);
   }
 
@@ -484,6 +529,10 @@ class Checkout {
     const fruit = this.fruit;
     if (!pkg || !method || this.order || this.paymentOpening || (method === 'fruit') !== Boolean(fruit)) return;
     if (!fruit && (!this.access || this.accessState !== 'ready')) return;
+    if (this.needsGame) {
+      this.gamePrompt = { kind: 'select' };
+      return;
+    }
     const robux = fruit ? 0 : pkg.robuxAmount + this.bonusFor(pkg);
     const price = this.priceFor(pkg);
     if (!await this.review(method, robux, price, fruit?.title)) return;
@@ -509,6 +558,11 @@ class Checkout {
       if (!actual || actual.method !== method || actual.productName !== fruit?.title || actual.amountMnt !== price || actual.robux !== robux) return;
       this.reviewedOrder = actual.id;
       await this.openPayment();
+    } catch (e) {
+      const { reason } = (e as Error & { data?: { reason?: string } }).data || {};
+      if (reason === 'experience_not_ready') this.gamePrompt = { kind: 'setup', message: (e as Error).message };
+      else if (reason === 'no_authorized_universe') this.gamePrompt = { kind: 'select' };
+      else throw e;
     } finally { this.paymentOpening = false; }
   }
 
@@ -558,7 +612,7 @@ class Checkout {
   showOrder(order: Order) {
     this.order = order;
     this.justCompleted = false;
-    this.quickPolls = QUICK_POLLS;
+    this.quickPolls = QUICK_CHECKS;
     this.poll();
   }
 
@@ -595,7 +649,7 @@ class Checkout {
         if (row.status !== order.status) {
           this.orderError = '';
           this.confirmingPayment = false;
-          this.quickPolls = QUICK_POLLS;
+          this.quickPolls = QUICK_CHECKS;
           this.justCompleted = row.status === 'completed';
         }
       }

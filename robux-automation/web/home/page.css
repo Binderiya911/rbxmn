@@ -356,6 +356,8 @@ details.lp-self{display:block}
 
 .lp-modal .lp-link { justify-self: center; background: none; border: 0; cursor: pointer; font: inherit; }
 
+.lp-join-wait { display: flex; align-items: center; gap: 0.5rem; }
+
 /* Admin-delivered order, paid: copy the code, open our Facebook page. */
 .lp-contact { gap: 0.55rem; }
 

@@ -7,6 +7,7 @@ const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
 const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
+const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
 const robuxSend = require('../services/robux-send');
@@ -588,6 +589,12 @@ class GamePassController {
 
       const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
+
+      const tooMuch = overCapacityMessage(deliveredRobux, await vipCapacity(this.dbHelpers, groupId));
+      if (tooMuch) {
+        return res.status(409).json({ success: false, error: tooMuch, reason: 'group_balance_low' });
+      }
+
       const paymentReference = await generateUniqueReference(this.dbHelpers);
 
       const order = await new Promise((resolve, reject) => {

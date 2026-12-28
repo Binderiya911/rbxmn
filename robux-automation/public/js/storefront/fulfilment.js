@@ -14,7 +14,7 @@
 // server re-checks everything when the order is placed; this file only
 // decides what the page shows.
 
-import { vipView } from '../common/vip.js';
+import { vipView, vipMaxText } from '../common/vip.js';
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatNumber } from '../common/format.js';
@@ -64,7 +64,7 @@ export function orderBlockedReason() {
     if (!group?.eligible) {
       return groupText(group);
     }
-    return null;
+    return overVipMax() ? vipMaxText(group.maxRobux) : null;
   }
 
   if (state.method === 'robux_send') {
@@ -95,8 +95,7 @@ export function orderBlockedReason() {
     // or — far more common — they own one and did not tick it in the consent
     // screen's experience picker. Nothing here can tell the cases apart,
     // because the empty grant is all Roblox tells us.
-    return 'Roblox-д нэвтрэхдээ тоглоомоо сонгоогүй байна. Дахин нэвтэрч, '
-      + 'зөвшөөрөх хуудсан дээр тоглоомоо тэмдэглэнэ үү.';
+    return 'Эхлээд Roblox тоглоомоо сонгоно уу.';
   }
   if (state.authorizedUniverseIds.length > 1 && !$('gamepass-universe').value) {
     return 'Аль тоглоом дээрээ хүлээн авахаа сонгоно уу.';
@@ -111,6 +110,20 @@ export function orderBlockedReason() {
     return readiness.message || readiness.error || 'Доорх алхмуудыг дуусгаад «Шалгах» дарна уу.';
   }
   return null;
+}
+
+// Whether ordering is held up by the buyer's own game, and if so what the
+// step-by-step guide (web/app/GameGuide.svelte) should open on: null, or
+// `{ message }`, empty when no game has been chosen yet.
+export function gameGuideNeeded() {
+  if (state.method !== 'gamepass' || state.gamepassDisabled) return null;
+  if (!state.authorizedUniverseIds.length) return { message: '' };
+  const readiness = state.experienceReadiness[selectedUniverseId()];
+  return readiness && !readiness.ready && !readiness.error ? { message: readiness.message } : null;
+}
+
+export function openGameGuide(detail = gameGuideNeeded() || {}) {
+  window.dispatchEvent(new CustomEvent('game-guide', { detail }));
 }
 
 // The experience the order would be placed on: the buyer's pick, or the only
@@ -161,8 +174,8 @@ function renderSetup() {
     'setup-step-age',
     Boolean(readiness.ageOk),
     readiness.rated
-      ? `Одоогийн үнэлгээ ${readiness.minimumAge}+. Creator Dashboard / Maturity & Compliance асуулгыг шинэчилнэ үү.`
-      : 'Насны үнэлгээ хийгдээгүй. Creator Dashboard / Maturity & Compliance асуулгыг бөглөнө үү.'
+      ? `Энэ тоглоом ${age} ангилалтай биш байна. Заавраар шинэ тоглоом үүсгээд түүнийгээ сонгоно уу.`
+      : 'Тоглоомоо Public болгосны дараа насны ангилал гарна.'
   );
 }
 
@@ -205,9 +218,11 @@ export function updateCreateButtonState() {
 
   const notice = $('gamepass-blocked');
   const universeBlocked = state.method === 'gamepass'
-    && (state.gamepassDisabled || !state.authorizedUniverseIds.length);
+    && state.gamepassDisabled;
   notice.hidden = !universeBlocked;
   if (universeBlocked) notice.textContent = blocked;
+  $('gamepass-need-game').hidden = state.method !== 'gamepass' || state.gamepassDisabled
+    || state.authorizedUniverseIds.length > 0;
 }
 
 // Populates the experience picker. One authorized experience is not a choice,
@@ -254,19 +269,45 @@ function renderGroupFields(group) {
   if (!group?.visible) return;
 
   const note = card.querySelector('[data-method-note]');
-  card.classList.toggle('is-locked', !group.eligible);
-  card.setAttribute('aria-disabled', String(!group.eligible));
+  const open = vipOpen();
+  $('method-picker').dataset.vip = open ? 'open' : 'closed';
+  card.classList.toggle('is-locked', !open);
+  card.setAttribute('aria-disabled', String(!open));
   const join = $('group-join-link');
   join.hidden = group.isMember !== false || !group.groupUrl;
   if (group.groupUrl) join.href = group.groupUrl;
 
   const view = vipView(group);
-  note.textContent = group.eligible ? 'Админы оролцоогүй шууд орно' : `🔒 ${view.title}`;
+  note.textContent = open ? 'Админы оролцоогүй шууд орно'
+    : `🔒 ${overVipMax() ? vipMaxText(group.maxRobux) : view.title}`;
   $('group-status-text').textContent = groupText(group);
 }
 
 // VIP is straight away and needs no admin, so nothing else is offered.
-const vipOpen = () => Boolean(state.methods?.group?.visible && state.methods.group.eligible);
+// Closed for an amount above what the group can send right now.
+const overVipMax = () => {
+  const max = state.methods?.group?.eligible ? state.methods.group.maxRobux : null;
+  return max !== null && max !== undefined && selectedPackageRobux() > max;
+};
+const vipOpen = () => Boolean(state.methods?.group?.visible && state.methods.group.eligible) && !overVipMax();
+
+function renderMethodCards() {
+  const { gamepass, group, robuxSend } = state.methods;
+  document.querySelector('#method-picker [data-method="gamepass"]').hidden =
+    Boolean(gamepass?.disabled) || vipOpen();
+  renderGroupFields(group);
+  renderRobuxSendFields(robuxSend);
+}
+
+/** The amount changed, which can open or close VIP. */
+export function syncMethodsToAmount() {
+  if (!state.methods) return;
+  const wasOpen = $('method-picker').dataset.vip === 'open';
+  if (wasOpen === vipOpen()) return;
+  renderMethodCards();
+  setMethod(defaultMethod(state.methods));
+  if (state.methods.robuxSend?.available && !vipOpen()) checkRobuxSendFriend();
+}
 
 function renderRobuxSendFields(send) {
   const card = document.querySelector('#method-picker [data-method="robux_send"]');
@@ -316,7 +357,7 @@ async function checkRobuxSendFriend({ announce = false } = {}) {
 // Which method is selected when the panel first draws: Шууд (group) if it is
 // open (no wait, no cap), else Шуурхай (Robux Send), else the game pass.
 function defaultMethod(methods) {
-  if (methods.group?.visible && methods.group.eligible) return 'group';
+  if (vipOpen()) return 'group';
   if (methods.robuxSend?.available) return 'robux_send';
   if (methods.gamepass?.available || methods.gamepass?.universeIds?.length) return 'gamepass';
   return methods.robuxSend && !methods.robuxSend.disabled ? 'robux_send' : 'gamepass';
@@ -339,10 +380,7 @@ export async function loadFulfillmentRoute() {
     }
 
     state.methods = data.methods;
-    document.querySelector('#method-picker [data-method="gamepass"]').hidden =
-      Boolean(data.methods.gamepass?.disabled) || vipOpen();
-    renderGroupFields(data.methods.group);
-    renderRobuxSendFields(data.methods.robuxSend);
+    renderMethodCards();
 
     // Keep the buyer's own pick across refreshes if it still exists.
     const current = state.method;
@@ -379,6 +417,8 @@ export function initFulfilment() {
     renderSetup();
     updateCreateButtonState();
   });
+
+  $('gamepass-choose-game').addEventListener('click', () => openGameGuide());
 
   // EXPERIMENT: let the server try the Private / Public switch via
   // universe:write. On refusal the message says to do it by hand.

@@ -1,5 +1,6 @@
 const RobloxGroup = require('./roblox-group');
 const { ORDER_STATUS } = require('./order-status');
+const { forgetFunds } = require('./group-balance');
 const orders = require('./orders');
 const { recordAcceptedJoin } = require('./group-eligibility');
 const { checkVip } = require('./group-vip');
@@ -239,6 +240,7 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
     throw error;
   }
 
+  forgetFunds(groupId);
   await orders.markCompleted(dbHelpers, orderId);
 
   await recordSystemAction(dbHelpers, ACTIONS.ORDER_FULFILLED, {
