@@ -1,5 +1,5 @@
 // Which avatar art shows where on the landing page. All files live in
-// public/img/avatars/ (1086×1448, 3:4, transparent background). To swap art,
+// public/img/avatars/ (700×933, 3:4, transparent background). To swap art,
 // drop the file in and change the path here; nothing else needs to move.
 //
 // Colour carries meaning: blue is the brand and "in progress", green is

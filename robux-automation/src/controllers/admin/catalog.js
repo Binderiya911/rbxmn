@@ -90,6 +90,7 @@ module.exports = {
           (error, result) => (error ? reject(error) : resolve(result))
         );
       });
+      this.catalogCache.clear();
       await recordAdminAction(this.dbHelpers, req, ACTIONS.EVENT_CREATED, {
         entityType: 'event', entityId: event.id, details: { name, bonusPercent }
       });
@@ -109,6 +110,7 @@ module.exports = {
       await new Promise((resolve, reject) => {
         this.dbHelpers.deleteEvent(eventId, (error, result) => (error ? reject(error) : resolve(result)));
       });
+      this.catalogCache.clear();
       await recordAdminAction(this.dbHelpers, req, ACTIONS.EVENT_DELETED, { entityType: 'event', entityId: eventId });
       res.json({ success: true, message: 'Эвент устгагдлаа.' });
     } catch (error) {
@@ -119,9 +121,7 @@ module.exports = {
 
   async getEventStatus(req, res) {
     try {
-      const event = await new Promise((resolve, reject) => {
-        this.dbHelpers.getActiveEvent((error, row) => (error ? reject(error) : resolve(row)));
-      });
+      const event = await this.catalogCache.read('activeEvent', (done) => this.dbHelpers.getActiveEvent(done));
       if (!event) return res.json({ success: true, active: false });
       res.json({
         success: true,
@@ -143,12 +143,8 @@ module.exports = {
   async getPublicEvents(req, res) {
     try {
       const [events, packages] = await Promise.all([
-        new Promise((resolve, reject) => {
-          this.dbHelpers.getCurrentAndUpcomingEvents((error, rows) => (error ? reject(error) : resolve(rows)));
-        }),
-        new Promise((resolve, reject) => {
-          this.dbHelpers.getPackages(true, (error, rows) => (error ? reject(error) : resolve(rows)));
-        })
+        this.catalogCache.read('events', (done) => this.dbHelpers.getCurrentAndUpcomingEvents(done)),
+        this.catalogCache.read('packages', (done) => this.dbHelpers.getPackages(true, done))
       ]);
 
       const now = Date.now();
@@ -225,6 +221,7 @@ module.exports = {
           (error, row) => (error ? reject(error) : resolve(row))
         );
       });
+      this.catalogCache.clear();
       await recordAdminAction(this.dbHelpers, req, ACTIONS.PACKAGE_CREATED, {
         entityType: 'package', entityId: result.id, details: parsed
       });
@@ -254,6 +251,7 @@ module.exports = {
       if (!result.changes) {
         return res.status(404).json({ success: false, error: 'Багц олдсонгүй.' });
       }
+      this.catalogCache.clear();
       await recordAdminAction(this.dbHelpers, req, ACTIONS.PACKAGE_UPDATED, {
         entityType: 'package', entityId: id, details: parsed
       });
@@ -276,6 +274,7 @@ module.exports = {
       if (!result.changes) {
         return res.status(404).json({ success: false, error: 'Багц олдсонгүй.' });
       }
+      this.catalogCache.clear();
       await recordAdminAction(this.dbHelpers, req, ACTIONS.PACKAGE_DELETED, { entityType: 'package', entityId: id });
       res.json({ success: true, message: 'Багц устгагдлаа.' });
     } catch (error) {
@@ -290,9 +289,7 @@ module.exports = {
   // the real price is always recomputed server-side at order creation.
   async getPublicPackages(req, res) {
     try {
-      const packages = await new Promise((resolve, reject) => {
-        this.dbHelpers.getPackages(true, (error, rows) => (error ? reject(error) : resolve(rows)));
-      });
+      const packages = await this.catalogCache.read('packages', (done) => this.dbHelpers.getPackages(true, done));
       res.json({
         success: true,
         packages: packages.map((pkg) => ({
