@@ -78,10 +78,9 @@ function permissionsPolicy(req, res, next) {
 // served from here instead: read once, cached by mtime, with the per-response
 // nonce stamped into every inline <script> on the way out. Everything else
 // (CSS, JS, the favicon) still goes through express.static untouched.
-function nonceStampedHtml(publicDir) {
-  const root = path.resolve(publicDir);
+function htmlPages(pagesDir, publicDir = pagesDir) {
   const cache = new Map();
-  const assets = builtAssets(root);
+  const assets = builtAssets(publicDir);
 
   function load(filePath, callback) {
     fs.stat(filePath, (statError, stats) => {
@@ -100,6 +99,24 @@ function nonceStampedHtml(publicDir) {
     });
   }
 
+  function send(filePath, res, next, cacheControl) {
+    load(filePath, (error, html) => {
+      // Missing file falls through to static and then to the 404 handler.
+      if (error) return next();
+      const nonce = res.locals.cspNonce;
+      res.type('html');
+      res.setHeader('Cache-Control', cacheControl);
+      res.send(html.replace(/<script(?![^>]*\bnonce=)/gi, `<script nonce="${nonce}"`));
+    });
+  }
+
+  return { send };
+}
+
+function nonceStampedHtml(publicDir) {
+  const root = path.resolve(publicDir);
+  const pages = htmlPages(root);
+
   return function serveHtml(req, res, next) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
 
@@ -114,20 +131,10 @@ function nonceStampedHtml(publicDir) {
     // crafted path can never read outside public/.
     if (filePath !== root && !filePath.startsWith(root + path.sep)) return next();
 
-    load(filePath, (error, html) => {
-      // Missing file falls through to static and then to the 404 handler.
-      if (error) return next();
-
-      const nonce = res.locals.cspNonce;
-      const stamped = html.replace(/<script(?![^>]*\bnonce=)/gi, `<script nonce="${nonce}"`);
-
-      res.type('html');
-      // The pages are personalised by session, so they must not be held in a
-      // shared cache — but they change rarely, so revalidation is enough.
-      res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
-      res.send(stamped);
-    });
+    // The pages are personalised by session, so they must not be held in a
+    // shared cache — but they change rarely, so revalidation is enough.
+    pages.send(filePath, res, next, 'private, no-cache, must-revalidate');
   };
 }
 
-module.exports = { cspNonce, securityHeaders, permissionsPolicy, nonceStampedHtml };
+module.exports = { cspNonce, securityHeaders, permissionsPolicy, nonceStampedHtml, htmlPages };

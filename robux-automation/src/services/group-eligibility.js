@@ -7,6 +7,7 @@ const { fetchGroupJoinDate } = require('./roblox-open-cloud');
 // why this check has to happen here, before we ever mark an order deliverable.
 const DEFAULT_REQUIRED_DAYS = 14;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const TOUCH_EVERY_MS = 10 * 60 * 1000;
 
 function getSettingValue(dbHelpers, key) {
   return new Promise((resolve, reject) => {
@@ -189,9 +190,12 @@ async function syncMembership(dbHelpers, user, groupId) {
     return { isMember: true, membership: await getMembershipRow(dbHelpers, user.id, groupId) };
   }
 
-  await new Promise((resolve, reject) => {
-    dbHelpers.touchGroupMembership(user.id, groupId, (error) => (error ? reject(error) : resolve()));
-  });
+  // Bookkeeping, so once in a while is enough.
+  if (!(Date.now() - new Date(existing.last_verified_at || 0) < TOUCH_EVERY_MS)) {
+    await new Promise((resolve, reject) => {
+      dbHelpers.touchGroupMembership(user.id, groupId, (error) => (error ? reject(error) : resolve()));
+    });
+  }
 
   // Anyone whose clock was guessed before this lookup existed gets it put
   // right here, on their next eligibility check.
@@ -242,31 +246,17 @@ async function checkEligibility(dbHelpers, user, groupId, { refresh = true } = {
   };
 }
 
-// Шууд (group payout) is not for new accounts: it opens once this account's
-// first order on our site was delivered at least `requiredDays` ago. Separate
-// from the Roblox membership clock above, which still has to be satisfied too.
-async function checkPurchaseUnlock(dbHelpers, userId) {
-  const requiredDays = await getRequiredDays(dbHelpers);
-  const firstAt = await new Promise((resolve, reject) => {
+// Whether this account has had an order delivered here. Only decides whether
+// the checkout calls a top-up their first; it does not gate VIP.
+async function hasDeliveredOrder(dbHelpers, userId) {
+  return Boolean(await new Promise((resolve, reject) => {
     dbHelpers.getFirstCompletedOrderAt(userId, (error, value) => (error ? reject(error) : resolve(value)));
-  });
-  if (!firstAt) {
-    return { unlocked: false, hasPurchase: false, requiredDays, daysRemaining: requiredDays, unlocksAt: null };
-  }
-  const elapsed = daysSince(firstAt);
-  const unlocked = elapsed >= requiredDays;
-  return {
-    unlocked,
-    hasPurchase: true,
-    requiredDays,
-    unlocksAt: new Date(new Date(firstAt).getTime() + requiredDays * MS_PER_DAY).toISOString(),
-    daysRemaining: unlocked ? 0 : Math.max(1, Math.ceil(requiredDays - elapsed))
-  };
+  }));
 }
 
 module.exports = {
   DEFAULT_REQUIRED_DAYS,
-  checkPurchaseUnlock,
+  hasDeliveredOrder,
   SOURCE,
   checkEligibility,
   syncMembership,

@@ -31,7 +31,7 @@ export function vipView(vip) {
   if (vip.status === 'not_member') return {
     ...wait,
     title: 'Та манай группт нэгдээгүй байна.',
-    text: `Группт нэгдсэнээс хойш ${days} хоног, анхны цэнэглэлтээс хойш ${days} хоног болоход VIP нээгдэнэ.`
+    text: `Группт нэгдсэнээс хойш ${days} хоног болоход VIP нээгдэнэ.`
   };
   if (vip.eligible) return {
     tone: 'open',
@@ -40,18 +40,10 @@ export function vipView(vip) {
     text: 'Админд бичихгүйгээр шууд цэнэглэнэ.'
   };
 
-  if (vip.unlocksAt) return {
-    ...wait,
-    title: `VIP ${day(vip.unlocksAt)}-нд нээгдэнэ.`,
-    text: `${daysUntil(vip.unlocksAt)} хоног үлдлээ.`
-      + (vip.estimated ? ' Группт нэгдсэн огноо тодорхойгүй тул үүнээс эрт нээгдэж магадгүй.' : '')
-  };
-
-  // No order delivered yet, so there is no date to give: that clock has not
-  // started. Say how the group half stands.
   return {
     ...wait,
-    title: vip.status === 'ready' ? 'Группийн шаардлага хангасан.' : `Группийн хугацаа ${day(vip.membershipUnlocksAt)}-нд дуусна.`,
-    text: `VIP нь анхны цэнэглэлт тань хүргэгдсэнээс хойш ${days} хоногийн дараа нээгдэнэ.`
+    title: vip.unlocksAt ? `VIP ${day(vip.unlocksAt)}-нд нээгдэнэ.` : 'VIP эрх нээгдээгүй байна.',
+    text: (vip.unlocksAt ? `${daysUntil(vip.unlocksAt)} хоног үлдлээ.` : `Группт ${days} хоног гишүүн байхад нээгдэнэ.`)
+      + (vip.estimated ? ' Группт нэгдсэн огноо тодорхойгүй тул үүнээс эрт нээгдэж магадгүй.' : '')
   };
 }

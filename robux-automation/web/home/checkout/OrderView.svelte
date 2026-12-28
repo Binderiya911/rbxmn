@@ -106,7 +106,7 @@
 		<a href="https://www.roblox.com/transactions" target="_blank" rel="noopener noreferrer">Pending Robux шалгах</a>
 	{/if}
 	{#if done && !fruit && order.method !== 'group'}
-		<p class="lp-note">Анхны цэнэглэлт дууссанаас хойш 14 хоног өнгөрч, группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ. Дараагийн цэнэглэлтээ админд бичихгүйгээр шууд авна.</p>
+		<p class="lp-note">Манай Roblox группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ. Дараагийн цэнэглэлтээ админд бичихгүйгээр шууд авна.</p>
 	{/if}
 	<dl class="lp-receipt">
 		<div><dt>Хүлээн авагч</dt><dd>@{checkout.username}</dd></div>

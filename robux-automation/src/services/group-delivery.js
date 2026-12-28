@@ -1,7 +1,8 @@
 const RobloxGroup = require('./roblox-group');
 const { ORDER_STATUS } = require('./order-status');
 const orders = require('./orders');
-const { checkEligibility, recordAcceptedJoin } = require('./group-eligibility');
+const { recordAcceptedJoin } = require('./group-eligibility');
+const { checkVip } = require('./group-vip');
 const { ACTIONS, recordSystemAction } = require('./audit');
 
 function getSettingValue(dbHelpers, key) {
@@ -105,6 +106,15 @@ async function admitUserJoinRequest(dbHelpers, user, groupId) {
   }
 }
 
+// Where a buyer stands with VIP, letting them in first if they are waiting at
+// the door. The join request is only looked up for someone who is not a member,
+// which spares everyone else a Roblox call.
+async function checkBuyerVip(dbHelpers, user, groupId) {
+  const vip = await checkVip(dbHelpers, user, groupId);
+  if (vip.isMember || !await admitUserJoinRequest(dbHelpers, user, groupId)) return vip;
+  return checkVip(dbHelpers, user, groupId);
+}
+
 // Shared by the admin "check now" button and the background poller. Walks an
 // order as far towards delivery as it can get today and reports where it
 // stopped; the poller simply calls it again tomorrow. Returns
@@ -140,10 +150,11 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
   // today's payout succeed.
   await admitPendingJoinRequest(dbHelpers, order, groupId, bot.cookie, bot.totp_secret);
 
-  // Step 2 — has the clock run long enough? checkEligibility also syncs the
+  // Step 2 — would Roblox pay this account? The same question the buyer was
+  // sold on, so the two cannot disagree. checkVip also syncs the
   // local record against Roblox, so a member admitted just now is picked up
   // here with a fresh joined_at rather than being missed entirely.
-  const eligibility = await checkEligibility(
+  const eligibility = await checkVip(
     dbHelpers,
     { id: order.user_id, roblox_id: order.roblox_id },
     groupId
@@ -151,6 +162,10 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
 
   if (!eligibility.isMember) {
     return { delivered: false, reason: 'awaiting_join', eligibility };
+  }
+  if (eligibility.status === 'ineligible' || eligibility.status === 'unknown') {
+    // Roblox says no, or contradicts itself. Nothing is sent; the order waits.
+    return { delivered: false, reason: eligibility.reason, eligibility };
   }
   if (!eligibility.eligible) {
     // A member, but not for long enough. Roblox would refuse the payout, so
@@ -241,4 +256,4 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
   return { delivered: true, eligibility };
 }
 
-module.exports = { attemptGroupDelivery, admitPendingJoinRequest, admitUserJoinRequest };
+module.exports = { attemptGroupDelivery, admitPendingJoinRequest, admitUserJoinRequest, checkBuyerVip };

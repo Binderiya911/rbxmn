@@ -359,11 +359,6 @@ export function initFulfilment() {
   $('method-picker').addEventListener('click', (event) => {
     const card = event.target.closest('[data-method]');
     if (!card || card.hidden) return;
-    // Greyed out for new accounts: not pickable, just says why.
-    if (card.dataset.method === 'group' && state.methods?.group?.newUser) {
-      showResult($('create-result'), groupText(state.methods.group), true);
-      return;
-    }
     setMethod(card.dataset.method);
   });
 

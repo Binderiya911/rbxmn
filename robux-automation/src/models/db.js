@@ -16,6 +16,7 @@ const applySchema = require('./schema');
 
 const repositories = [
   require('./repositories/users'),
+  require('./repositories/buyer-snapshot'),
   require('./repositories/sessions'),
   require('./repositories/orders'),
   require('./repositories/transactions'),

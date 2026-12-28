@@ -1,9 +1,10 @@
 const { computeLevel, parseThresholds } = require('../services/levels');
+const { ORDER_STATUS } = require('../services/order-status');
+const { loadBuyerContext } = require('../services/buyer-context');
 
 // The signed-in customer's own view of their account.
 //
-// This handler used to live inline in the routes file, where its six chained
-// database reads were the single largest thing in it. Routes should say what
+// Routes should say what
 // is reachable and who may reach it; what a response contains belongs here.
 class ProfileController {
   constructor(dbHelpers) {
@@ -21,22 +22,20 @@ class ProfileController {
     try {
       const userId = req.session.userId;
 
-      const user = await this.#query('getUserById', userId);
+      const [{ user, phone, settings }, gamePasses] = await Promise.all([
+        loadBuyerContext(this.dbHelpers, userId),
+        this.#query('getGamePassesByUserId', userId)
+      ]);
       if (!user) {
         return res.status(404).json({ success: false, error: 'User not found' });
       }
 
-      const [gamePasses, transactions, totalPurchasedRobux, levelSetting] = await Promise.all([
-        this.#query('getGamePassesByUserId', userId),
-        this.#query('getTransactionsByUserId', userId),
-        // The level is always computed here, from actual purchased orders,
-        // never from anything the client sends — that is what keeps it
-        // un-fakeable.
-        this.#query('getUserPurchasedTotal', userId),
-        this.#query('getSetting', 'level_thresholds')
-      ]);
-
-      const levelInfo = computeLevel(totalPurchasedRobux, parseThresholds(levelSetting?.value));
+      // The level is always computed here, from actual purchased orders, never
+      // from anything the client sends — that is what keeps it un-fakeable.
+      const totalPurchasedRobux = gamePasses
+        .filter((order) => order.status === ORDER_STATUS.COMPLETED)
+        .reduce((total, order) => total + Number(order.price || 0), 0);
+      const levelInfo = computeLevel(totalPurchasedRobux, parseThresholds(settings.level_thresholds));
 
       res.json({
         success: true,
@@ -46,8 +45,8 @@ class ProfileController {
           robloxId: user.roblox_id,
           createdAt: user.created_at
         },
+        phoneLinked: Boolean(phone),
         gamePasses,
-        transactions,
         level: { totalPurchasedRobux, ...levelInfo }
       });
     } catch (error) {
