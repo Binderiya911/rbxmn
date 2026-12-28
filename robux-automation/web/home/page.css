@@ -57,6 +57,23 @@ details.lp-self{display:block}
 
 .lp-card-head h2 { margin: 0; font-size: 1.45rem; font-weight: 900; letter-spacing: -0.02em; white-space: nowrap; }
 
+.lp-account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+
+.lp-logout {
+  min-height: 32px;
+  padding: 0.3rem 0.75rem;
+  border: 1.5px solid var(--lp-line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--lp-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lp-logout:hover { border-color: var(--lp-blue); color: var(--lp-blue-deep); }
+
 .lp-user {
   display: inline-flex;
   align-items: center;
@@ -357,6 +374,15 @@ details.lp-self{display:block}
 .lp-modal .lp-link { justify-self: center; background: none; border: 0; cursor: pointer; font: inherit; }
 
 .lp-join-wait { display: flex; align-items: center; gap: 0.5rem; }
+
+/* Paid by «Энгийн цэнэглэлт»: join our group, checked against Roblox. */
+.lp-group { gap: 0.6rem; border: 1.5px solid var(--lp-line-strong); }
+
+.lp-group.is-ok { border-color: transparent; }
+
+.lp-group .lp-pill { justify-self: start; background: #fff; }
+
+.lp-group .lp-join-wait { color: var(--lp-blue-deep); }
 
 /* Admin-delivered order, paid: copy the code, open our Facebook page. */
 .lp-contact { gap: 0.55rem; }

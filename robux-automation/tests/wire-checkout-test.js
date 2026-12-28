@@ -18,6 +18,7 @@ const intents = new Map();
 const sessions = new Map();
 const keys = new Map();
 let failOnce = true;
+let failCancel = false;
 global.fetch = async (url, options) => {
   const api = 'https://api.wire.mn/v1/';
   assert.ok(url.startsWith(api), 'no external HTTP');
@@ -31,6 +32,12 @@ global.fetch = async (url, options) => {
   const key = options.headers['Idempotency-Key'];
   assert.ok(key);
   const body = JSON.parse(options.body);
+  if (path.endsWith('/cancel')) {
+    const intent = intents.get(path.split('/')[1]);
+    if (failCancel) return new Response('', { status:400 });
+    intent.status = 'canceled';
+    return Response.json(intent);
+  }
   if (keys.has(key)) {
     assert.deepEqual(body, keys.get(key).body);
     return Response.json(keys.get(key).result);
@@ -144,6 +151,53 @@ async function run() {
       assert.equal((await sql('SELECT status FROM gift_cards WHERE id=$1',[id])).status,'approved');
     }
     assert.equal(Number((await sql("SELECT COUNT(*) AS n FROM payments WHERE provider='wire' AND outcome='applied'")).n),3);
+
+    // --- the buyer calls off an unpaid order ---
+    let n = 0;
+    // This many requests in a minute is a test, not a buyer.
+    const { writeLimiter } = require('../src/middleware/anti-scraping');
+    const make = async () => (await writeLimiter.resetKey('127.0.0.1'), await sql(`INSERT INTO game_passes(user_id,name,price,status,amount_mnt,payment_reference,delivery_method)
+      VALUES ($1,'Test',100,'awaiting_payment',3000,$2,'fruit') RETURNING id`, [uid, 'RBX-CANCEL' + ++n])).id;
+    const statusOf = async id => (await sql('SELECT status FROM game_passes WHERE id=$1',[id])).status;
+    const cancel = (id, body={confirmed:true}) => call('/orders/'+id+'/cancel', body);
+    const open = async id => (await (await call('/orders/'+id+'/checkout', {recipientId:uid, confirmed:true})).json()).invoiceId;
+
+    const never = await make();
+    assert.equal((await cancel(never,{})).status,400);
+    assert.equal((await cancel(never)).status,200, 'never went to pay');
+    assert.equal(await statusOf(never),'cancelled');
+    assert.equal((await cancel(never)).status,200, 'twice is the same');
+    assert.equal((await call('/orders/'+never+'/checkout',{recipientId:uid,confirmed:true})).status,409, 'cannot be paid any more');
+
+    const opened = await make(), openedIntent = await open(opened);
+    failCancel = true;
+    assert.equal((await cancel(opened)).status,502);
+    assert.equal(await statusOf(opened),'awaiting_payment','Wire refused, so nothing changed');
+    failCancel = false;
+    assert.equal((await cancel(opened)).status,200);
+    assert.equal(intents.get(openedIntent).status,'canceled','the QPay page is closed too');
+
+    // The bank let it through all the same: they paid, so they are served.
+    assert.equal((await (await event(success(openedIntent))).json()).applied,true);
+    assert.equal(await statusOf(opened),'fulfillment_pending');
+    assert.equal((await cancel(opened)).status,409);
+
+    for (const busy of ['processing','succeeded']) {
+      const id = await make();
+      intents.get(await open(id)).status = busy;
+      assert.equal((await cancel(id)).status,409,busy);
+      assert.equal(await statusOf(id),'awaiting_payment');
+    }
+    const short = await make();
+    await sql("INSERT INTO payments(provider,provider_payment_id,payment_reference,amount_mnt,outcome) VALUES('bonum','x',$1,1,'rejected')",['RBX-CANCEL'+n]);
+    assert.equal((await cancel(short)).status,409,'part of the money is already here');
+    const other = await sql("INSERT INTO users(username) VALUES('other') RETURNING id");
+    const theirs = await make();
+    await sql('UPDATE game_passes SET user_id=$1 WHERE id=$2',[other.id,theirs]);
+    assert.equal((await cancel(theirs)).status,404);
+    assert.equal(await statusOf(theirs),'awaiting_payment');
+    assert.equal((await call('/logout',{})).status,200);
+    assert.equal((await cancel(theirs)).status,401,'logged out');
     console.log('Wire QPay checkout, intent retries, signed callbacks, rollback, replay, gifts and vendors passed');
   } finally {
     global.fetch = http;

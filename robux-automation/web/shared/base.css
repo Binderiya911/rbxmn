@@ -170,6 +170,10 @@ body.lp .mm-auth h2 { font-weight: 900; }
 
 body.lp .mm-auth-btn { color: #fff; }
 
+body.lp .mm-auth-btn.is-secondary { color: var(--lp-blue-deep); }
+
+body.lp .mm-auth-btn.is-secondary:hover { background: var(--lp-blue-soft); }
+
 body.lp .mm-auth-intent { background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
 
 body.lp .mm-qr { background: var(--lp-blue-soft); }

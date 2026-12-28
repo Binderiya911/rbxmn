@@ -3,8 +3,7 @@
 // The 100-Robux rate used to be edited here too. It is not a shop price any
 // more — buyers pick a fixed pack and pay that pack's own price — and the
 // editor for it was removed, so the only thing left on this screen is where
-// the money is sent. GET /pricing still serves the stored rate: the gift card
-// quote is computed from it, on both sides.
+// the money is sent. Top-ups and gift cards share the tiers in common/shop.mjs.
 
 import { $, escapeHtml, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';

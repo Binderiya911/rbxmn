@@ -34,6 +34,11 @@
 		try { await checkout.switchAccount(); } catch(e) { error = (e as Error).message; }
 	}
 
+	async function logOut() {
+		error = '';
+		try { await checkout.logOut(); } catch(e) { error = (e as Error).message; }
+	}
+
 	// On a phone the methods appear below the fold; bring them into view the
 	// first time an amount is picked.
 	let revealed = false;
@@ -68,13 +73,17 @@
 	<header class="lp-card-head">
 		<h2 id="checkout-title">{checkout.order?.method === 'fruit' || (!checkout.order && checkout.shop === 'fruit') ? 'Blox Fruits' : 'Robux цэнэглэх'}</h2>
 		{#if checkout.session === 'in'}
-			<button class="lp-user" type="button" disabled={busy || checkout.switching} onclick={switchAccount}>
-				@{checkout.username} <u>Солих</u>
-			</button>
+			<div class="lp-account">
+				<button class="lp-user" type="button" disabled={busy || checkout.switching} onclick={switchAccount}>
+					@{checkout.username} <u>Солих</u>
+				</button>
+				<button class="lp-logout" type="button" disabled={busy || checkout.switching} onclick={logOut}>Гарах</button>
+			</div>
 		{/if}
 	</header>
 
 	{#if error}<p class="lp-note is-error" role="alert">{error} <button class="lp-link" onclick={()=>location.reload()}>Шинэчлэх</button></p>{/if}
+	{#if checkout.notice && !checkout.order}<p class="lp-note" role="status">✓ {checkout.notice}</p>{/if}
 	{#if checkout.opening}
 		<div class="lp-opening" role="status">
 			<span class="lp-spinner is-large" aria-hidden="true"></span>

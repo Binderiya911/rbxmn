@@ -25,6 +25,14 @@ module.exports = (db) => ({
     'UPDATE wire_checkouts SET canceled_at = CURRENT_TIMESTAMP WHERE intent_id = ? AND canceled_at IS NULL',
     [intent], callback),
 
+  findOpenWireCheckout: (reference, callback) => db.get(
+    'SELECT * FROM wire_checkouts WHERE payment_reference = ? AND canceled_at IS NULL', [reference], callback),
+
+  // Money seen against this reference, whether or not it could be applied.
+  hasPaymentFor: (reference, callback) => db.get(
+    'SELECT 1 AS found FROM payments WHERE payment_reference = ? LIMIT 1', [reference],
+    (error, row) => callback(error, Boolean(row))),
+
   findWireCheckout: (intent, callback) => db.get(
     'SELECT * FROM wire_checkouts WHERE intent_id = ?', [intent], callback),
 

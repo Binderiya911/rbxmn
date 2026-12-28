@@ -55,7 +55,9 @@ class PaymentController {
   }
 
   // The check that runs when a buyer presses «Төлөх», before the payment page
-  // opens. Every buyer has to be in our Roblox group to pay. A member who can
+  // opens. A buyer on «Энгийн цэнэглэлт» pays first and is asked to join our
+  // Roblox group on the order screen afterwards; every other method needs them
+  // in it to pay. A member who can
   // already be paid out by the group, by Roblox's own answer, is moved onto the group payout, so the webhook delivers it
   // straight away.
   //
@@ -72,6 +74,7 @@ class PaymentController {
       // back, press pay" works on the first try.
       const eligibility = await checkBuyerVip(db, user, groupId);
       if (!eligibility.isMember) {
+        if (order.delivery_method === 'gamepass') return {};
         return { joinRequired: true, groupUrl: `https://www.roblox.com/communities/${groupId}` };
       }
 

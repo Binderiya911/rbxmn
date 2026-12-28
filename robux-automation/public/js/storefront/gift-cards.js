@@ -2,9 +2,9 @@
 //
 // A gift card is no longer picked off the package shelf the Buy tab sells
 // from: what a present is worth is the giver's decision, so the amount is
-// typed and the price quoted from the live rate. The quote drawn here is a
-// preview only — /create-gift-card recomputes it from settings the browser
-// cannot reach, and that is the number the buyer is actually charged.
+// typed and priced like a normal top-up of that size. The quote drawn here is
+// a preview only — /create-gift-card works it out again on the server, and
+// that is the number the buyer is actually charged.
 //
 // The buyer's own cards are not listed here either. They are rows in the
 // Захиалгууд tab now, next to every other purchase, and the code lives on the
@@ -13,6 +13,7 @@
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt } from '../common/format.js';
+import { quoteRobux } from '../common/shop.mjs';
 import { state } from './state.js';
 import { loadProfile } from './profile.js';
 import { selectTab } from './tabs.js';
@@ -48,21 +49,19 @@ function typedAmount() {
 
 /**
  * Redraws the "you will pay" line under the amount box. Exported because the
- * two figures it reads — the rate and the buyer's level discount — arrive
- * from their own requests after this panel has already been drawn.
+ * buyer's level discount arrives from its own request after this panel has
+ * already been drawn.
  */
 export function refreshGiftQuote() {
   const quote = $('giftcard-quote');
   if (!quote) return;
 
   const amount = typedAmount();
-  if (!amount || !state.pricePer100) {
+  if (!amount) {
     quote.textContent = '—';
     return;
   }
-  quote.textContent = formatMnt(
-    Math.round((amount / 100) * state.pricePer100 * (1 - state.levelDiscountPercent / 100))
-  );
+  quote.textContent = formatMnt(quoteRobux(amount, state.levelDiscountPercent).total);
 }
 
 /** Puts the gift panel back to its buy-another state. */

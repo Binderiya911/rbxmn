@@ -175,6 +175,10 @@ class Checkout {
   confirmingJoin = $state(false);
   /** The group page is open and we are asking whether they have joined. */
   watchingJoin = $state(false);
+  /** Why the group step after payment has not been ticked off yet. */
+  groupError = $state('');
+  /** Said once above an empty checkout, e.g. after cancelling. */
+  notice = $state('');
   private stopJoinWatch: (() => void) | null = null;
   joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
   /** What the pending route still needs from the buyer's own game. */
@@ -450,6 +454,7 @@ class Checkout {
 
   /** Opens the group page, then carries on by itself once they have joined. */
   joinGroup() {
+    this.groupError = '';
     const url = this.joinPrompt?.groupUrl || this.vip?.groupUrl || this.access?.group.groupUrl;
     if (!url) return;
     this.awaitingJoin = true;
@@ -457,7 +462,11 @@ class Checkout {
     openGroupWindow(url);
     this.stopJoinWatch?.();
     this.stopJoinWatch = watchForJoin(
-      () => { this.endJoinWatch(); this.afterJoin(); },
+      () => {
+        this.endJoinWatch();
+        if (this.vip) this.vip.isMember = true;
+        this.afterJoin();
+      },
       () => this.endJoinWatch()
     );
   }
@@ -492,6 +501,7 @@ class Checkout {
     if (this.confirmingJoin) return;
     if (!this.joinPrompt) {
       if (this.session !== 'in') return;
+      if (this.order) return this.checkGroup();
       if (this.phone === 'linked') await this.checkAccess();
       else await this.loadVip();
       return;
@@ -510,11 +520,46 @@ class Checkout {
     }
   }
 
+  /**
+   * The group step on a paid order: asks Roblox, through our server, whether
+   * they are a member. A new one can take a few seconds to show.
+   */
+  async checkGroup() {
+    if (this.confirmingJoin) return;
+    this.confirmingJoin = true;
+    this.groupError = '';
+    try {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+        const vip = await request('/group/membership');
+        // The watch may have seen them join while this was on its way.
+        if (!vip.isMember && this.vip?.isMember) continue;
+        this.vip = vip;
+        this.vipState = 'ready';
+        if (vip.isMember) return this.endJoinWatch();
+      }
+      if (!this.vip?.isMember) this.groupError = 'Таныг группд хараахан харагдахгүй байна. Roblox дээр Join дарсан эсэхээ шалгаад дахин оролдоно уу.';
+    } catch (e) {
+      this.groupError = (e as Error).message;
+    } finally { this.confirmingJoin = false; }
+  }
+
   async switchAccount() {
     if (this.switching) return;
     this.switching = true;
     try {
       await this.signIn();
+    } finally { this.switching = false; }
+  }
+
+  async logOut() {
+    if (this.switching) return;
+    this.switching = true;
+    try {
+      await request('/logout', { method: 'POST' }, 'Гарч чадсангүй. Дахин оролдоно уу.');
+      // Which order they went off to pay is theirs, not the next person's.
+      takeCheckout();
+      window.location.replace('/');
     } finally { this.switching = false; }
   }
 
@@ -662,6 +707,7 @@ class Checkout {
   }
 
   showOrder(order: Order) {
+    this.notice = '';
     this.order = order;
     this.justCompleted = false;
     this.quickPolls = QUICK_CHECKS;
@@ -681,6 +727,14 @@ class Checkout {
       this.order = {...order, status:result.status};
       this.statusError = this.orderError = '';
     }
+  }
+
+  /** Unpaid orders only; the server also closes the payment page. */
+  async cancelOrder(order: Order) {
+    await request(`/orders/${order.id}/cancel`, jsonBody('POST', { confirmed: true }));
+    if (this.order?.id !== order.id) return;
+    this.startOver();
+    this.notice = 'Захиалгыг цуцаллаа.';
   }
 
   async refreshOrder() {
@@ -730,7 +784,8 @@ class Checkout {
     this.accessState = 'idle';
     this.universeId = '';
     if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.joinPrompt = null;
+    this.closeJoinPrompt();
+    this.groupError = '';
     this.order = null;
     this.amount = '';
     this.fruitId = '';

@@ -149,8 +149,8 @@ export async function loadPackages() {
 }
 
 /**
- * The rate per 100 Robux. The gift card quote and the landing page's manual
- * amount converter are both computed from it; nothing renders it on its own.
+ * The stored rate per 100 Robux, for the manual amount converter only. Gift
+ * cards and top-ups are priced by common/shop.mjs.
  */
 export async function loadPricing() {
   try {

@@ -14,7 +14,7 @@
 import { $, escapeHtml } from '../common/dom.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
 import { request, jsonBody } from '../common/api.js';
-import { canRequestRefund, statusView } from './order-status-view.js';
+import { canCancel, canRequestRefund, statusView } from './order-status-view.js';
 import { fruitContact } from '../common/shop.mjs';
 import { resumeOrder } from './order.js';
 import { resumeGiftCard } from './gift-cards.js';
@@ -84,7 +84,7 @@ function draw(entry) {
   const noteEl = $('order-detail-note');
   noteEl.hidden = !note;
   noteEl.textContent = note;
-  noteEl.dataset.tone = entry.sending ? 'live' : entry.rejectionReason || entry.view.tone === 'danger' ? 'danger' : '';
+  noteEl.dataset.tone = entry.sending || entry.status === 'cancelled' ? 'live' : entry.rejectionReason || entry.view.tone === 'danger' ? 'danger' : '';
 
   $('order-detail-progress').hidden = !entry.sending;
 
@@ -126,6 +126,40 @@ function draw(entry) {
       }
     } catch (error) {
       if (openEntry === entry) noteEl.textContent = error.message;
+    } finally {
+      await refreshList?.();
+    }
+  };
+
+  const cancel = $('order-detail-cancel');
+  cancel.hidden = entry.kind !== 'order' || !canCancel(entry.status);
+  cancel.textContent = 'Захиалга цуцлах';
+  cancel.disabled = false;
+  let sure = false;
+  cancel.onclick = async () => {
+    noteEl.hidden = false;
+    if (!sure) {
+      sure = true;
+      noteEl.textContent = 'Энэ захиалгыг цуцлах уу? Банкны апп дээр нээлттэй QPay төлбөр байвал бүү төлөөрэй.';
+      cancel.textContent = 'Тийм, цуцлах';
+      return;
+    }
+    cancel.disabled = true;
+    try {
+      await request('/orders/' + entry.id + '/cancel', jsonBody('POST', { confirmed: true }));
+      if (openEntry === entry) {
+        const view = statusView('cancelled');
+        $('order-detail-status').className = `badge ${view.badge}`;
+        $('order-detail-status').textContent = view.label;
+        noteEl.textContent = view.note;
+        noteEl.dataset.tone = 'live';
+        cancel.hidden = actionButton.hidden = true;
+      }
+    } catch (error) {
+      if (openEntry === entry) {
+        noteEl.textContent = error.message;
+        cancel.disabled = false;
+      }
     } finally {
       await refreshList?.();
     }

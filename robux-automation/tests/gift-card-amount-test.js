@@ -63,17 +63,23 @@ async function create(db, body) {
   return res;
 }
 
-async function testAmountIsPricedFromTheLiveRate() {
+async function testAmountIsPricedLikeATopUp() {
+  // The stored rate is left over from the old shop and must not be used.
+  for (const [robuxAmount, amountMnt] of [[100, 3000], [199, 5970], [200, 5700], [300, 8100], [1000, 27000]]) {
+    const priced = await create(createStubDb(), { robuxAmount });
+    assert.equal(priced.body.amountMnt, amountMnt, `${robuxAmount} Robux`);
+  }
+
   const db = createStubDb({ pricePer100: '4500' });
   const res = await create(db, { robuxAmount: 250 });
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.robuxAmount, 250);
-  assert.equal(res.body.amountMnt, 11250, '250 R$ at 4,500 ₮ per 100');
+  assert.equal(res.body.amountMnt, 7125, '250 R$ at 28.5 ₮');
   assert.equal(db.state.cards.length, 1);
-  assert.equal(db.state.cards[0].price_mnt, 11250, 'the stored price is the quoted one');
+  assert.equal(db.state.cards[0].price_mnt, 7125, 'the stored price is the quoted one');
   assert.equal(db.state.cards[0].robux_amount, 250);
-  console.log('  ✓ a typed amount is priced from the live rate');
+  console.log('  ✓ a typed amount costs the same as topping it up');
 }
 
 async function testLevelDiscountStillApplies() {
@@ -88,7 +94,7 @@ async function testLevelDiscountStillApplies() {
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.levelDiscountPercent, 10);
-  assert.equal(res.body.amountMnt, 40500, '45,000 ₮ less the buyer’s 10%');
+  assert.equal(res.body.amountMnt, 24300, '27,000 ₮ less the buyer’s 10%');
   console.log('  ✓ the buyer’s level discount still applies');
 }
 
@@ -99,8 +105,8 @@ async function testPriceSentByTheClientIsIgnored() {
   const res = await create(db, { robuxAmount: 500, amountMnt: 1, priceMnt: 1, packageId: 3 });
 
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.amountMnt, 22500);
-  assert.equal(db.state.cards[0].price_mnt, 22500);
+  assert.equal(res.body.amountMnt, 13500);
+  assert.equal(db.state.cards[0].price_mnt, 13500);
   console.log('  ✓ a price sent by the client buys nothing');
 }
 
@@ -134,7 +140,7 @@ async function testAnUnlinkedPhoneStillBlocksThePurchase() {
 }
 
 async function run() {
-  await testAmountIsPricedFromTheLiveRate();
+  await testAmountIsPricedLikeATopUp();
   await testLevelDiscountStillApplies();
   await testPriceSentByTheClientIsIgnored();
   await testAmountsOutsideTheBoundsAreRefused();
