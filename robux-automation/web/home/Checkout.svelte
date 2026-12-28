@@ -74,7 +74,13 @@
 	</header>
 
 	{#if error}<p class="lp-note is-error" role="alert">{error} <button class="lp-link" onclick={()=>location.reload()}>Шинэчлэх</button></p>{/if}
-	{#if checkout.order}
+	{#if checkout.opening}
+		<div class="lp-opening" role="status">
+			<span class="lp-spinner is-large" aria-hidden="true"></span>
+			<strong>Төлбөрийн хуудас руу шилжиж байна…</strong>
+			<p>Түр хүлээнэ үү. Энэ цонхыг хааж болохгүй.</p>
+		</div>
+	{:else if checkout.order}
 		<OrderView />
 	{:else}
 		<div class="shop-switch" role="group" aria-label="Бүтээгдэхүүн">
