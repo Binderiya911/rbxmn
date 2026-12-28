@@ -85,7 +85,7 @@
 		{#if !checkout.selected}
 			<div class="lp-steps">
 				<div><b>2</b><span><strong>Аккаунт, хүргэлтээ шалгана</strong><small>Roblox-оор нэвтэрч, хүлээн авах аргаа сонгоно.</small></span></div>
-				<div><b>3</b><span><strong>Төлөөд явцаа хянана</strong><small>QPay, банкны апп эсвэл карт. Баримт илгээх шаардлагагүй.</small></span></div>
+				<div><b>3</b><span><strong>Төлөөд явцаа хянана</strong><small>QPay эсвэл банкны апп. Баримт илгээх шаардлагагүй.</small></span></div>
 			</div>
 		{/if}
 		<div class="lp-timing" aria-live="polite">
