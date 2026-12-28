@@ -9,7 +9,7 @@ import { confirmTopup, rememberCheckout } from './confirm-topup.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber } from '../common/format.js';
 import { state } from './state.js';
-import { orderBlockedReason, loadExperienceReadiness, loadFulfillmentRoute } from './fulfilment.js';
+import { orderBlockedReason, gameGuideNeeded, openGameGuide, loadExperienceReadiness, loadFulfillmentRoute } from './fulfilment.js';
 import { loadProfile, renderLevel } from './profile.js';
 import { statusView, isSending, QUICK_CHECKS, SENDING_TEXT } from './order-status-view.js';
 import { selectTab } from './tabs.js';
@@ -256,6 +256,11 @@ export function initOrder() {
     const button = $('create-order-btn');
 
     // The button was left enabled precisely so it can explain itself here.
+    const guide = gameGuideNeeded();
+    if (guide) {
+      openGameGuide(guide);
+      return;
+    }
     const blocked = orderBlockedReason();
     if (blocked) {
       showResult($('create-result'), blocked, true);

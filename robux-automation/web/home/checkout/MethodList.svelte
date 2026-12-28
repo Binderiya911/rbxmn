@@ -131,9 +131,7 @@
 		</div>
 	{:else if checkout.needsGame}
 		<div class="lp-gate">
-			<p>Энэ арга таны өөрийн Roblox тоглоомоор дамждаг. Тоглоомоо сонгосны дараа төлбөр рүү шилжинэ.</p>
-			<button type="button" class="lp-cta" onclick={() => (checkout.gamePrompt = { kind: 'select' })}>Тоглоомоо сонгох</button>
-			<a href="/game-guide#create" target="_blank" rel="noopener">Тоглоом байхгүй юу? Зурагтай заавар</a>
+			<p>Энэ арга таны өөрийн Roblox тоглоомоор дамждаг. «Үргэлжлүүлэх» дарахад зааврыг алхам алхмаар харуулна.</p>
 		</div>
 	{:else if checkout.method === 'gamepass' && (checkout.access?.pending.universeIds?.length || 0) > 1}
 		<label>Game Pass үүсгэх тоглоом

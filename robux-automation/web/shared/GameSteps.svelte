@@ -1,0 +1,195 @@
+<!-- The game instructions, one step per screen: swipe, use the arrows, or the
+     arrow keys. Shared by the homepage checkout and /app.
+     Icons: Lucide (lucide.dev, ISC licence). -->
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { SELECT_STEPS, CREATE_STEPS, RELEASE_STEP } from './game-steps';
+
+	type Path = 'select' | 'create';
+	let { open, message = null, choose, close }: {
+		open: boolean;
+		/** Set when a game is shared but not ready: what is still missing. */
+		message?: string | null;
+		choose: () => Promise<unknown>;
+		close: () => void;
+	} = $props();
+
+	// Making a game takes a while, and the age rule can take days: come back to
+	// the step they stopped at.
+	const PLACE_KEY = 'rbxmn:game-step';
+	const savedPlace = () => {
+		try { return Math.min(Number(localStorage.getItem(PLACE_KEY)) || 0, CREATE_STEPS.length - 1); } catch { return 0; }
+	};
+
+	let dialog = $state<HTMLDialogElement | null>(null);
+	let track = $state<HTMLElement | null>(null);
+	let path = $state<Path>('select');
+	let index = $state(0);
+	let busy = $state(false);
+	let error = $state('');
+
+	const steps = $derived(path === 'select' ? SELECT_STEPS : CREATE_STEPS);
+	const last = $derived(index === steps.length - 1);
+
+	$effect(() => {
+		if (!dialog) return;
+		if (open && !dialog.open) {
+			dialog.showModal();
+			error = '';
+			const place = savedPlace();
+			if (message) show('create', RELEASE_STEP);
+			else if (place) show('create', place);
+			else show('select', 0);
+		}
+		if (!open && dialog.open) dialog.close();
+	});
+
+	async function show(next: Path, step: number) {
+		path = next;
+		index = step;
+		await tick();
+		track?.scrollTo({ left: step * track.clientWidth, behavior: 'instant' });
+		track?.focus({ preventScroll: true });
+	}
+
+	function go(step: number) {
+		if (!track || step < 0 || step >= steps.length) return;
+		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		track.scrollTo({ left: step * track.clientWidth, behavior: calm ? 'instant' : 'smooth' });
+	}
+
+	// The scroll position is the one truth, whichever way they moved.
+	function moved() {
+		if (!track?.clientWidth) return;
+		index = Math.max(0, Math.min(steps.length - 1, Math.round(track.scrollLeft / track.clientWidth)));
+		if (path !== 'create') return;
+		try { localStorage.setItem(PLACE_KEY, String(last ? 0 : index)); } catch { /* they start from the first step */ }
+	}
+
+	function keys(event: KeyboardEvent) {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+		event.preventDefault();
+		go(index + (event.key === 'ArrowRight' ? 1 : -1));
+	}
+
+	async function toRoblox() {
+		busy = true;
+		error = '';
+		try {
+			await choose();
+		} catch (e) {
+			error = (e as Error).message;
+			busy = false;
+		}
+	}
+</script>
+
+{#snippet icon(d: string)}
+	<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+{/snippet}
+
+<dialog bind:this={dialog} onclose={close} onkeydown={keys} aria-labelledby="steps-title">
+	<header>
+		<h3 id="steps-title">{message ? 'Тоглоомоо бэлдэнэ үү' : 'Тоглоомоо сонгоно уу'}</h3>
+		<button type="button" class="round" onclick={close} aria-label="Хаах">{@render icon('M18 6 6 18M6 6l12 12')}</button>
+	</header>
+	{#if message}<p class="message">{message}</p>{/if}
+
+	<div class="paths" role="group" aria-label="Танд Roblox тоглоом бий юу?">
+		<button type="button" aria-pressed={path === 'select'} onclick={() => show('select', 0)}>{message ? 'Өөр тоглоом сонгох' : 'Тоглоом бий'}</button>
+		<button type="button" aria-pressed={path === 'create'} onclick={() => show('create', path === 'create' ? index : savedPlace())}>{message ? 'Тоглоомоо бэлдэх' : 'Тоглоом байхгүй'}</button>
+	</div>
+
+	{#key path}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="track" bind:this={track} onscroll={moved} tabindex="0" role="group" aria-label="Заавар">
+			{#each steps as step, i (step.image)}
+				<section aria-hidden={i !== index} inert={i !== index}>
+					<div class="picture" class:is-art={step.art}><img src="/img/guide/{step.image}.webp" alt={step.alt} loading={Math.abs(i - index) < 2 ? 'eager' : 'lazy'} draggable="false" /></div>
+					<h4><span>{i + 1}</span>{step.title}</h4>
+					<p>{step.text}</p>
+					{#if step.link}<a href={step.link.href} target="_blank" rel="noopener">{step.link.label}</a>{/if}
+				</section>
+			{/each}
+		</div>
+	{/key}
+
+	<nav aria-label="Алхам хооронд шилжих">
+		<button type="button" class="round" disabled={index === 0} onclick={() => go(index - 1)} aria-label="Өмнөх алхам">{@render icon('m15 18-6-6 6-6')}</button>
+		<div class="progress">
+			<span aria-live="polite">{index + 1} / {steps.length}</span>
+			<i aria-hidden="true"><b style:width="{((index + 1) / steps.length) * 100}%"></b></i>
+		</div>
+		<button type="button" class="round is-next" disabled={last} onclick={() => go(index + 1)} aria-label="Дараагийн алхам">{@render icon('m9 18 6-6-6-6')}</button>
+	</nav>
+
+	{#if path === 'select'}
+		<button type="button" class="main" onclick={toRoblox} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : 'Roblox дээр тоглоомоо сонгох'}</button>
+	{:else if last}
+		<button type="button" class="main" onclick={() => (message ? close() : show('select', 0))}>{message ? 'Бэлэн болсон, буцах' : 'Тоглоомоо сонгох руу'}</button>
+	{/if}
+	{#if error}<p class="message" role="alert">{error}</p>{/if}
+</dialog>
+
+<style>
+	dialog {
+		box-sizing: border-box;
+		width: min(460px, calc(100vw - 1.5rem));
+		max-width: none;
+		max-height: calc(100dvh - 1.5rem);
+		margin: auto;
+		padding: 1.1rem;
+		border: 1px solid var(--lp-line, #dbe6ff);
+		border-radius: 22px;
+		background: #fff;
+		color: var(--lp-ink, #1b2a4a);
+		box-shadow: 0 40px 80px -30px rgba(31, 79, 216, 0.5);
+		overflow-y: auto;
+	}
+	dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
+	dialog::backdrop { background: rgba(27, 42, 74, 0.35); backdrop-filter: blur(4px); }
+	button { margin: 0; border: 0; font: inherit; cursor: pointer; }
+	button:disabled { cursor: default; }
+	button:focus-visible, .track:focus-visible, a:focus-visible { outline: 3px solid var(--lp-line-strong, #b9ccff); outline-offset: 2px; }
+
+	header { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+	h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
+	.message { margin: 0; padding: 0.65rem 0.8rem; border-radius: 12px; background: var(--lp-orange-soft, #fff1e3); color: #8a4b0f; font-size: 0.86rem; font-weight: 700; line-height: 1.45; }
+
+	.paths { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; border-radius: 14px; background: var(--lp-blue-soft, #e8efff); }
+	.paths button { min-height: 44px; border-radius: 11px; background: none; color: var(--lp-ink, #1b2a4a); font-size: 0.92rem; font-weight: 800; }
+	.paths button[aria-pressed='true'] { background: #fff; color: var(--lp-blue-deep, #1f4fd8); box-shadow: 0 4px 12px -6px rgba(31, 79, 216, 0.5); }
+
+	.track { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 14px; }
+	.track::-webkit-scrollbar { display: none; }
+	section { box-sizing: border-box; flex: 0 0 100%; min-width: 0; padding: 0 1px; scroll-snap-align: start; scroll-snap-stop: always; }
+	.picture { position: relative; height: min(300px, 38dvh); border-radius: 14px; background: #17181c; overflow: hidden; }
+	.picture.is-art { background: var(--lp-blue-soft, #e8efff); }
+	/* Always the whole picture: the marked button must never be cut off. */
+	.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+	h4 { display: flex; align-items: center; gap: 0.55rem; margin: 0.8rem 0 0.3rem; font-size: 1.02rem; font-weight: 900; line-height: 1.3; }
+	h4 span { flex: none; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--lp-blue, #2f6bff); color: #fff; font-size: 0.82rem; }
+	section p { min-height: 4.2em; margin: 0; color: var(--lp-muted, #6a7a9c); font-size: 0.9rem; font-weight: 600; line-height: 1.5; }
+	section a { display: inline-block; padding: 0.35rem 0; color: #194fc8; font-size: 0.9rem; font-weight: 850; text-decoration: underline; text-underline-offset: 3px; }
+
+	nav { position: sticky; bottom: -1.1rem; display: flex; align-items: center; gap: 0.9rem; padding: 0.3rem 0; background: #fff; }
+	.round { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--lp-blue-soft, #e8efff); color: var(--lp-blue-deep, #1f4fd8); }
+	header .round { width: 44px; height: 44px; }
+	.round.is-next { background: var(--lp-blue, #2f6bff); color: #fff; }
+	.round:disabled { opacity: 0.35; }
+	.progress { flex: 1; display: grid; gap: 0.4rem; text-align: center; font-size: 0.86rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+	.progress i { display: block; height: 6px; border-radius: 3px; background: var(--lp-blue-soft, #e8efff); overflow: hidden; }
+	.progress b { display: block; height: 100%; border-radius: 3px; background: var(--lp-blue, #2f6bff); transition: width 0.2s ease; }
+
+	.main { min-height: 52px; padding: 0.7rem 1rem; border-radius: 16px; background: var(--lp-blue, #2f6bff); color: #fff; font-size: 1rem; font-weight: 900; }
+	.main:hover { background: var(--lp-blue-deep, #1f4fd8); }
+	.main:disabled { background: #b9ccff; }
+	@media (max-height: 640px) {
+		dialog { padding: 0.8rem; }
+		dialog[open] { gap: 0.55rem; }
+		nav { bottom: -0.8rem; }
+		.picture { height: max(130px, 26dvh); }
+		section p { min-height: 0; }
+	}
+	@media (prefers-reduced-motion: reduce) { .progress b { transition: none; } }
+</style>

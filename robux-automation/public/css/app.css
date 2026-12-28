@@ -399,8 +399,6 @@ select:focus-visible { border-color: var(--green); }
 
 #gamepass-need-game { margin-bottom: 1rem; }
 
-.setup-shot { display: block; width: 100%; max-width: 480px; height: auto; border-radius: 12px; }
-
 .setup-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 
 .setup-steps li { display: flex; gap: 0.75rem; align-items: flex-start; }

@@ -354,7 +354,6 @@ class Checkout {
     if (this.paymentOpening || !view?.available) return;
     this.method = id;
     this.methodPinned = true;
-    if (this.needsGame) this.gamePrompt = { kind: 'select' };
   }
 
   /** The picked method runs on a game, and none has been shared with us. */

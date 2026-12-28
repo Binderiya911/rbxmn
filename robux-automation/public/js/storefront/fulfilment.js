@@ -18,7 +18,6 @@ import { vipView, vipMaxText } from '../common/vip.js';
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatNumber } from '../common/format.js';
-import { signInHere } from './oauth.js';
 import { state } from './state.js';
 
 const METHOD_FIELDS = {
@@ -96,7 +95,7 @@ export function orderBlockedReason() {
     // or — far more common — they own one and did not tick it in the consent
     // screen's experience picker. Nothing here can tell the cases apart,
     // because the empty grant is all Roblox tells us.
-    return 'Эхлээд дээрх «Roblox дээр тоглоомоо сонгох» товчоор тоглоомоо сонгоно уу.';
+    return 'Эхлээд Roblox тоглоомоо сонгоно уу.';
   }
   if (state.authorizedUniverseIds.length > 1 && !$('gamepass-universe').value) {
     return 'Аль тоглоом дээрээ хүлээн авахаа сонгоно уу.';
@@ -111,6 +110,20 @@ export function orderBlockedReason() {
     return readiness.message || readiness.error || 'Доорх алхмуудыг дуусгаад «Шалгах» дарна уу.';
   }
   return null;
+}
+
+// Whether ordering is held up by the buyer's own game, and if so what the
+// step-by-step guide (web/app/GameGuide.svelte) should open on: null, or
+// `{ message }`, empty when no game has been chosen yet.
+export function gameGuideNeeded() {
+  if (state.method !== 'gamepass' || state.gamepassDisabled) return null;
+  if (!state.authorizedUniverseIds.length) return { message: '' };
+  const readiness = state.experienceReadiness[selectedUniverseId()];
+  return readiness && !readiness.ready && !readiness.error ? { message: readiness.message } : null;
+}
+
+export function openGameGuide(detail = gameGuideNeeded() || {}) {
+  window.dispatchEvent(new CustomEvent('game-guide', { detail }));
 }
 
 // The experience the order would be placed on: the buyer's pick, or the only
@@ -405,17 +418,7 @@ export function initFulfilment() {
     updateCreateButtonState();
   });
 
-  // The game is chosen on Roblox's own consent page, so this signs in again.
-  $('gamepass-choose-game').addEventListener('click', async () => {
-    const button = $('gamepass-choose-game');
-    setLoading(button, true, 'Roblox руу шилжиж байна…');
-    try {
-      await signInHere('/app#buy');
-    } catch (error) {
-      setLoading(button, false);
-      showResult($('create-result'), error.message, true);
-    }
-  });
+  $('gamepass-choose-game').addEventListener('click', () => openGameGuide());
 
   // EXPERIMENT: let the server try the Private / Public switch via
   // universe:write. On refusal the message says to do it by hand.
