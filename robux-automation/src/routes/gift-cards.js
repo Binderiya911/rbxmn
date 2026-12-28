@@ -4,12 +4,11 @@ const { codeLimiter, writeLimiter } = require('../middleware/anti-scraping');
 const { requireAuth } = require('./guards');
 
 module.exports = function registerGiftCardRoutes(app, { giftCardController, paymentController }) {
-  // Bonum hosted checkout for a gift card — the only way to pay for one.
   app.post(
-    '/gift-cards/:id/bonum-invoice',
+    ['/gift-cards/:id/checkout', '/gift-cards/:id/bonum-invoice'],
     writeLimiter,
     requireAuth,
-    paymentController.createBonumGiftCardInvoice.bind(paymentController)
+    paymentController.createGiftCardInvoice.bind(paymentController)
   );
 
   app.post('/create-gift-card', writeLimiter, requireAuth, giftCardController.create.bind(giftCardController));

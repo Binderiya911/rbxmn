@@ -1,26 +1,8 @@
-// The fixed Robux packages a customer can buy, and the live rate the rest of
-// the storefront prices against.
-//
-// One picker now, not two: gift cards left the fixed catalogue and take a
-// typed amount instead, so this is only the Buy tab's picker — see
-// gift-cards.js.
-//
-// The picker draws the same ladder the landing page carries. It used to be a
-// native <select>, chosen because "pick exactly one of these" is what a
-// select is for — and that was right while the catalogue was a list of
-// options nobody had seen before. It is not right now: a visitor arrives here
-// having already read the prices as a ladder on the way in, and handing them
-// a collapsed dropdown at the moment of purchase hides the comparison they
-// made their decision with. Same rows, same order, same markup builder —
-// see topup.js — so the two surfaces cannot drift apart.
-//
-// Prices rendered here are display-only. The server prices the order from its
-// own package row when one is actually created, so a tampered price in the
-// DOM buys nothing.
-
+// Account checkout accepts exact amounts alongside the admin catalog.
 import { $, renderLoading, renderEmpty, renderError } from '../common/dom.js';
+import { quoteRobux, parseAmount } from '../common/shop.mjs';
 import { request } from '../common/api.js';
-import { formatMnt, animateNumber } from '../common/format.js';
+import { formatMnt } from '../common/format.js';
 import { state } from './state.js';
 import {
   ladderMarkup, bestValueId, renderTopupLadder, showTopupLoading, showTopupError, takeIntent
@@ -32,7 +14,8 @@ const PICKER_ID = 'order-package-picker';
 // loyalty level discounts. The landing ladder shows the undiscounted figure,
 // which is why the panel there carries a footnote saying so.
 function displayPrice(pkg) {
-  return Math.round(pkg.effectivePriceMnt * (1 - state.levelDiscountPercent / 100));
+  return pkg.tiered ? quoteRobux(pkg.robuxAmount, state.levelDiscountPercent).total
+    : Math.round(pkg.effectivePriceMnt * (1 - state.levelDiscountPercent / 100));
 }
 
 const unitPrice = (pkg, price) => Math.round((price / pkg.robuxAmount) * 100);
@@ -76,6 +59,8 @@ function summaryFor(pkg) {
 
 function selectPackage(id) {
   if (!state.packages.some((pkg) => pkg.id === id)) return;
+  $('account-quantity').value = '';
+  state.customRobux = null;
   state.selectedOrderPackageId = id;
 
   // Only the pressed row, its former neighbour and the summary change. A full
@@ -99,39 +84,25 @@ function selectPackage(id) {
 }
 
 export function updateOrderTotalDisplay() {
+  const input = $('account-quantity');
+  const exact = quoteRobux(state.customRobux, state.levelDiscountPercent);
+  $('account-quote').textContent = exact
+    ? `${exact.discountPercent}% хямдрал · ${exact.unitPrice} ₮ / Robux`
+    : input.value ? '100-аас доошгүй бүхэл тоо оруулна уу.' : '';
+  if (exact || input.value || !state.selectedOrderPackageId) {
+    $('order-total').textContent = exact ? formatMnt(exact.total) : '—';
+    return;
+  }
   const pkg = state.packages.find((item) => item.id === state.selectedOrderPackageId);
   if (!pkg) return;
-  animateNumber($('order-total'), displayPrice(pkg), formatMnt);
+  $('order-total').textContent = formatMnt(displayPrice(pkg));
 }
 
-/**
- * Honour whatever the visitor pressed on the landing page before they had an
- * account to press it with.
- *
- * A package intent names a row outright. A manual intent named an amount the
- * catalogue does not sell, so it resolves to the nearest package that is at
- * least as large — rounding *down* would hand someone less Robux than the
- * figure they typed and confirmed, which is the one outcome worth avoiding.
- * Falling back to the largest package when they asked for more than is sold
- * keeps the tab from opening on an empty selection.
- */
-function resolveIntent(intent) {
-  if (!intent || !state.packages.length) return null;
-
-  if (intent.kind === 'package') {
-    return state.packages.some((pkg) => pkg.id === intent.packageId) ? intent.packageId : null;
-  }
-
-  if (intent.kind !== 'manual') return null;
-
-  const wanted = intent.unit === 'robux'
-    ? intent.value
-    : (state.pricePer100 ? (intent.value / state.pricePer100) * 100 : 0);
-  if (!wanted) return null;
-
-  const sorted = [...state.packages].sort((a, b) => a.robuxAmount - b.robuxAmount);
-  const atLeast = sorted.find((pkg) => pkg.robuxAmount >= wanted);
-  return (atLeast || sorted[sorted.length - 1]).id;
+function setQuantity() {
+  state.customRobux = parseAmount($('account-quantity').value);
+  state.selectedOrderPackageId = null;
+  if (state.packages.length) refreshPackagePicker();
+  else updateOrderTotalDisplay();
 }
 
 export async function loadPackages() {
@@ -140,14 +111,24 @@ export async function loadPackages() {
 
   try {
     const data = await request('/packages');
-    state.packages = data.packages;
+    // Keep any cheaper admin promotions. An ordinary shortcut should
+    // never cost more than typing the identical amount.
+    state.packages = data.packages.map(pkg=>{
+      const quote = quoteRobux(pkg.robuxAmount);
+      return quote && quote.total <= pkg.effectivePriceMnt ? {...pkg, ...quote, tiered:true} : pkg;
+    });
 
     // Whatever was pressed on the way in wins over the default, and it is
     // consumed as it is read — a stale intent should not reassert itself the
     // next time the catalogue refreshes.
-    const intended = resolveIntent(takeIntent());
-    if (intended) {
-      state.selectedOrderPackageId = intended;
+    const intent = takeIntent();
+    if (intent?.kind === 'quantity' || (intent?.kind === 'manual' && intent.unit === 'robux')) {
+      $('account-quantity').value = String(intent.value);
+      setQuantity();
+    } else if ($('account-quantity').value) {
+      setQuantity();
+    } else if (intent?.kind === 'package' && state.packages.some(pkg=>pkg.id===intent.packageId)) {
+      state.selectedOrderPackageId = intent.packageId;
     } else if (!state.packages.some((pkg) => pkg.id === state.selectedOrderPackageId)) {
       state.selectedOrderPackageId = state.packages[Math.min(1, state.packages.length - 1)]?.id ?? null;
     }
@@ -182,6 +163,7 @@ export async function loadPricing() {
 // model. The rows are real <button>s, so Enter, Space and the focus ring all
 // arrive from the platform exactly as they did from the <select>.
 export function initPackages() {
+  $('account-quantity').addEventListener('input', setQuantity);
   $(PICKER_ID)?.addEventListener('click', (event) => {
     const row = event.target.closest('.topup-row');
     if (!row) return;

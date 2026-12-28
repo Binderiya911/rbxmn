@@ -5,6 +5,7 @@
 // the history list shares — see the note at the top of that file.
 
 import { $, showResult, setLoading, setHidden } from '../common/dom.js';
+import { confirmTopup, rememberCheckout } from './confirm-topup.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber } from '../common/format.js';
 import { state } from './state.js';
@@ -18,7 +19,7 @@ import { initGroupInvite, isGroupJoinRequired, openGroupJoinDialog } from './gro
 import { initContactAdmin, renderContactAdmin } from './contact-admin.js';
 
 // Payment is offered for exactly the statuses the server's
-// /orders/:id/bonum-invoice accepts. Not while a payment is already being
+// /orders/:id/checkout accepts. Not while a payment is already being
 // processed (or an older bank receipt is in review): that would be paying
 // twice.
 const CAN_PAY_ONLINE = ['awaiting_payment', 'payment_rejected'];
@@ -67,6 +68,10 @@ function renderBonusNote(data) {
 function showPaymentPanel(data) {
   $('create-form').hidden = true;
   state.orderId = data.orderId;
+  state.paymentReview = {
+    username: state.username, recipientId: state.recipientId, method: data.deliveryMethod || state.method || 'gamepass',
+    productName: data.productName, robux: data.deliveredRobux || data.requestedRobux, amountMnt: data.amountMnt
+  };
   $('payment-reference').textContent = data.paymentReference;
   $('payment-amount').textContent = formatMnt(data.amountMnt);
 
@@ -110,6 +115,7 @@ export async function resumeOrder(row) {
       orderId: row.id,
       paymentReference: row.payment_reference,
       deliveryMethod: row.delivery_method,
+      productName: row.delivery_method === 'fruit' ? row.name : undefined,
       amountMnt: row.amount_mnt,
       status: row.status,
       bonusPercent: row.bonus_percent,
@@ -128,7 +134,7 @@ async function pollPaymentStatus(orderId, lastStatus) {
     const data = await request('/profile');
     const order = data.gamePasses.find((gamePass) => gamePass.id === orderId);
     const status = order?.status || lastStatus;
-    const view = statusView(status);
+    const view = statusView(status, order?.delivery_method, order?.completed_at, order?.refund_requested_at);
     if (order) {
       renderContactAdmin({
         deliveryMethod: order.delivery_method,
@@ -190,11 +196,19 @@ export function initOrder() {
   // in the group is asked to join before the payment page opens.
   initOnlinePayButton(
     '',
-    () => (state.orderId ? `/orders/${state.orderId}/bonum-invoice` : null),
+    () => (state.orderId ? `/orders/${state.orderId}/checkout` : null),
     (error, retry) => {
       if (!isGroupJoinRequired(error)) return false;
       openGroupJoinDialog(error.data.groupUrl, retry);
       return true;
+    },
+    async () => {
+      const review = state.paymentReview;
+      const orderId = state.orderId;
+      if (!review?.recipientId) throw new Error('Аккаунтаа шалгахын тулд хуудсаа шинэчилнэ үү.');
+      if (!await confirmTopup(review) || orderId !== state.orderId) return null;
+      rememberCheckout(orderId);
+      return jsonBody('POST', { recipientId: review.recipientId, confirmed: true });
     }
   );
   initGroupInvite();
@@ -217,13 +231,18 @@ export function initOrder() {
       return;
     }
 
-    if (!state.selectedOrderPackageId) {
-      showResult($('create-result'), 'Robux багц сонгоно уу.', true);
+    if (!state.selectedOrderPackageId && !state.customRobux) {
+      showResult($('create-result'), 'Хүссэн хэмжээгээ оруулах эсвэл багц сонгоно уу.', true);
       return;
     }
 
     let url;
-    const body = { packageId: state.selectedOrderPackageId };
+    const pkg = state.packages.find(p=>p.id===state.selectedOrderPackageId);
+    const quantity = state.customRobux || (pkg?.tiered && pkg.robuxAmount);
+    const body = {
+      ...(quantity ? {robuxAmount:quantity} : {packageId:state.selectedOrderPackageId}),
+      recipientId:state.recipientId
+    };
     // Only the legacy manual route hands off to Messenger. Taken before the
     // request, while this click still counts as a gesture — see
     // reserveMessengerTab.

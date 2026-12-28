@@ -2,6 +2,7 @@
 // admin sends the Robux. The buyer copies their order code and sends it to our
 // Facebook page — on a phone the facebook.com link opens the Facebook app.
 
+import { fruitContact } from '../common/shop.mjs';
 import { $ } from '../common/dom.js';
 import { contactUrl } from './online-pay.js';
 
@@ -13,13 +14,15 @@ let currentReference = '';
 export async function renderContactAdmin({ deliveryMethod, status, reference }) {
   const box = $('contact-admin');
   if (!box) return;
-  const show = deliveryMethod === 'robux_send' && PAID.includes(status) && Boolean(reference);
+  const fruit = deliveryMethod === 'fruit';
+  const show = (fruit ? ['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status)
+    : deliveryMethod === 'robux_send' && PAID.includes(status)) && Boolean(reference);
   currentReference = reference || '';
   if (!show) {
     box.hidden = true;
     return;
   }
-  const url = await contactUrl();
+  const url = fruit ? fruitContact : await contactUrl();
   const link = $('contact-admin-link');
   link.hidden = !url;
   if (url) link.href = url;

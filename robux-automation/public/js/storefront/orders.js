@@ -45,13 +45,14 @@ let shown = PAGE_SIZE;
    ============================================================ */
 
 function fromOrder(row) {
-  const view = statusView(row.status);
+  const view = statusView(row.status, row.delivery_method, row.completed_at, row.refund_requested_at);
   const robux = Number(row.delivered_robux || row.price || 0);
   const requested = Number(row.price || 0);
 
   return {
     key: `order-${row.id}`,
     kind: 'order',
+    productName: row.delivery_method === 'fruit' ? row.name : null,
     id: Number(row.id),
     robux,
     bonusRobux: robux > requested ? robux - requested : 0,
@@ -126,7 +127,7 @@ function entryRow(entry) {
             data-tone="${escapeHtml(entry.view.tone)}">
       <span class="data-row-main">
         <span class="data-row-title">
-          ${formatNumber(entry.robux)} Robux
+          ${entry.productName ? escapeHtml(entry.productName) : formatNumber(entry.robux)+' Robux'}
           ${entry.code || entry.reference
             ? `<span class="ref-code">${escapeHtml(entry.code || entry.reference)}</span>`
             : ''}
@@ -216,14 +217,14 @@ function renderList() {
 function unlockLine() {
   const group = state.methods?.group;
   if (!group?.visible) return '';
-  if (group.newUser) {
-    return group.hasPurchase
-      ? `🔒 Шууд цэнэглэлт ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ.`
-      : '🔒 Шууд цэнэглэлт: анхны худалдан авалтаас хойш 14 хоногийн дараа нээгдэнэ.';
-  }
-  if (group.eligible) return '✓ Шууд цэнэглэлт нээлттэй.';
-  if (group.isMember) return `🔒 Шууд цэнэглэлт ${group.daysRemaining} хоногийн дараа нээгдэнэ.`;
-  return '🔒 Шууд цэнэглэлт: манай группд нэгдсэнээс хойш 14 хоногийн дараа нээгдэнэ.';
+  if (group.eligible) return '✓ VIP · Админы оролцоогүй шууд цэнэглэх эрх нээлттэй.';
+  const days = Number(group.requiredDays ?? 14);
+  if (group.newUser) return group.hasPurchase
+    ? `VIP · Анхны цэнэглэлтийн хугацаанаас ${group.purchaseDaysRemaining} хоног үлдлээ. Группт ${days} хоног гишүүн байх шаардлагатай.`
+    : `VIP · Анхны цэнэглэлт болон группийн гишүүнчлэл тус бүр ${days} хоног болсон үед нээгдэнэ.`;
+  if (group.error) return 'VIP · Группийн гишүүнчлэлийг шалгаж чадсангүй.';
+  return group.isMember ? `VIP · Группийн гишүүнчлэлд ${group.daysRemaining} хоног үлдлээ.`
+    : `VIP · Манай группт нэгдээд ${days} хоногийн дараа нээгдэнэ.`;
 }
 
 // The summary above the list: totals, the order still open, and Шууд status.
@@ -251,7 +252,7 @@ function renderDashboard() {
     ${active
       ? `<div class="dash-active">
            <span class="dash-active-main">
-             <strong>Идэвхтэй захиалга · ${formatNumber(active.robux)} Robux</strong>
+             <strong>Идэвхтэй захиалга · ${active.productName ? escapeHtml(active.productName) : formatNumber(active.robux)+' Robux'}</strong>
              <small>${escapeHtml(active.reference || '')} · ${escapeHtml(active.view.label)}</small>
            </span>
            <button class="btn btn-primary btn-sm" type="button" data-entry-key="${escapeHtml(active.key)}">Дэлгэрэнгүй</button>
@@ -345,7 +346,7 @@ export function initOrders() {
     const row = event.target.closest('[data-entry-key]');
     if (!row) return;
     const entry = state.orders.find((candidate) => candidate.key === row.dataset.entryKey);
-    if (entry) openOrderDetail(entry);
+    if (entry) openOrderDetail(entry, () => loadOrders({ silent: true }));
   });
 
   // Arrow keys across the filter chips, which are a radiogroup and so must be

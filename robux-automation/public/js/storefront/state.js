@@ -44,6 +44,7 @@ export const state = {
   // no gift equivalent: a gift card takes a typed amount, not a package.
   packages: [],
   selectedOrderPackageId: null,
+  customRobux: null,
 
   // MNT per 100 Robux, as /pricing reports it. Nothing renders it directly;
   // the gift card quote is computed from it.

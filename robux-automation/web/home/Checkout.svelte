@@ -1,15 +1,14 @@
-<!-- The whole top-up on one card: how much → how (methods appear once an
-     amount is picked, already checked against the account) → pay → track. -->
+<!-- The whole top-up on one card: how much / how (methods appear once an
+     amount is picked, already checked against the account) / pay / track. -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { slide } from 'svelte/transition';
-	import ClickSpark from '../lib/svelte-bits/ClickSpark.svelte';
-	import CountUp from '../lib/svelte-bits/CountUp.svelte';
+	import FruitShop from './checkout/FruitShop.svelte';
+	import { formatMnt } from '../../public/js/common/format.js';
 	import { checkout } from './checkout/store.svelte';
 	import AmountGrid from './checkout/AmountGrid.svelte';
 	import MethodList from './checkout/MethodList.svelte';
 	import OrderView from './checkout/OrderView.svelte';
-	import DemoPanel from './checkout/DemoPanel.svelte';
 	import JoinPrompt from './checkout/JoinPrompt.svelte';
 	import { formatNumber } from '../../public/js/common/format.js';
 
@@ -19,14 +18,23 @@
 
 	const price = $derived(checkout.selected ? checkout.priceFor(checkout.selected) : 0);
 	const robux = $derived(checkout.selected ? checkout.selected.robuxAmount + checkout.bonusFor(checkout.selected) : 0);
-	const methodName = $derived(checkout.methods.find((m) => m.id === checkout.method)?.title ?? '');
-	const canPay = $derived(Boolean(checkout.selected && checkout.method && checkout.session === 'in' && checkout.phone === 'linked'));
+	const chosen = $derived(checkout.methods.find((m) => m.id === checkout.method));
+	const group = $derived(checkout.access?.group);
+	const days = $derived(group?.requiredDays ?? 14);
+	const canPay = $derived(Boolean(checkout.selected && chosen?.available && (checkout.fruit || checkout.accessState === 'ready')
+		&& checkout.session === 'in' && checkout.phone === 'linked'
+		&& (checkout.method !== 'robux_send' || checkout.access?.send.friend)
+		&& (checkout.method !== 'gamepass' || !checkout.access?.pending.universeIds?.length || checkout.universeId)));
+	async function switchAccount() {
+		error = '';
+		try { await checkout.switchAccount(); } catch(e) { error = (e as Error).message; }
+	}
 
 	// On a phone the methods appear below the fold; bring them into view the
 	// first time an amount is picked.
 	let revealed = false;
 	$effect(() => {
-		if (!checkout.selected || revealed) return;
+		if (!checkout.selected || revealed || document.activeElement?.tagName === 'INPUT') return;
 		revealed = true;
 		tick().then(() => {
 			if (window.matchMedia('(max-width: 1080px)').matches) methodsEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -39,7 +47,8 @@
 		try {
 			await checkout.pay();
 		} catch (e) {
-			error = (e as Error).message;
+			if (checkout.order) checkout.orderError = (e as Error).message;
+			else error = (e as Error).message;
 		} finally {
 			busy = false;
 		}
@@ -50,45 +59,88 @@
 	});
 </script>
 
-<div class="lp-card">
+<svelte:window onpageshow={(e) => { if(e.persisted) location.reload(); }} />
+<div class="lp-card" class:has-selection={checkout.selected && !checkout.order}>
 	<header class="lp-card-head">
-		<h2 id="checkout-title">Robux цэнэглэх</h2>
+		<h2 id="checkout-title">{checkout.order?.method === 'fruit' || (!checkout.order && checkout.shop === 'fruit') ? 'Blox Fruits' : 'Robux цэнэглэх'}</h2>
 		{#if checkout.session === 'in'}
-			<span class="lp-user">@{checkout.username}{#if checkout.demo}<em>демо</em>{/if}</span>
+			<button class="lp-user" type="button" disabled={busy || checkout.switching} onclick={switchAccount}>
+				@{checkout.username} <u>Солих</u>
+			</button>
 		{/if}
 	</header>
 
+	{#if error}<p class="lp-note is-error" role="alert">{error} <button class="lp-link" onclick={()=>location.reload()}>Шинэчлэх</button></p>{/if}
 	{#if checkout.order}
 		<OrderView />
 	{:else}
-		<section class="lp-block" aria-labelledby="amount-label">
-			<h3 class="lp-label" id="amount-label"><span>1</span>Хэдэн Robux авах вэ?</h3>
-			<ClickSpark sparkColor={['#2f6bff', '#7fb0ff']} sparkCount={8} sparkSize={10} sparkRadius={24}>
-				<AmountGrid />
-			</ClickSpark>
-		</section>
-
+		<div class="shop-switch" role="group" aria-label="Бүтээгдэхүүн">
+			<button aria-pressed={checkout.shop==='robux'} disabled={busy} onclick={()=>checkout.changeShop('robux')}><span class="lp-rbx" aria-hidden="true"></span> Robux</button>
+			<button aria-pressed={checkout.shop==='fruit'} disabled={busy} onclick={()=>checkout.changeShop('fruit')}>Blox Fruits</button>
+		</div>
+		{#if checkout.shop==='fruit'}
+			<FruitShop />
+		{:else}
+			<AmountGrid />
+		{#if !checkout.selected}
+			<div class="lp-steps">
+				<div><b>2</b><span><strong>Аккаунт, хүргэлтээ шалгана</strong><small>Roblox-оор нэвтэрч, хүлээн авах аргаа сонгоно.</small></span></div>
+				<div><b>3</b><span><strong>Төлөөд явцаа хянана</strong><small>QPay, банкны апп эсвэл карт. Баримт илгээх шаардлагагүй.</small></span></div>
+			</div>
+		{/if}
+		<div class="lp-timing" aria-live="polite">
+			{#if !checkout.selected || !checkout.method}
+				<div class="pending-time"><b>5 хоног</b><span><strong>Pending Robux</strong> · Game Pass зарагдсанаас хойш ойролцоогоор 5 хоногийн дараа ашиглана.</span></div>
+			{/if}
+			<div class="vip-time"><b>VIP {group?.unlocked ? '✓' : days + ' хоног'}</b><span>
+				{#if group?.unlocked}
+					<strong>VIP эрх нээлттэй.</strong> Админд бичихгүйгээр шууд цэнэглэнэ.
+				{:else if group?.enabled === false}
+					VIP цэнэглэлт одоогоор идэвхгүй байна.
+				{:else}
+					<strong>Админы оролцоогүй шууд цэнэглэлт.</strong> Анхны цэнэглэлт дууссанаас хойш {days} хоног өнгөрч, группт {days} хоног гишүүн байхад нээгдэнэ.
+					{#if group && group.membershipKnown !== false && group.member && (!group.newUser || group.hasPurchase)}
+						<strong class="vip-left">VIP хүртэл {Math.max(group.newUser ? group.purchaseDaysRemaining : 0, group.daysRemaining)} хоног үлдлээ.</strong>
+					{:else if group?.membershipKnown === false}
+						Группийн төлөв тодорхойгүй байна.
+					{/if}
+				{/if}
+			</span></div>
+		</div>
+		{/if}
 		{#if checkout.selected}
 			<section class="lp-block" aria-labelledby="method-label" bind:this={methodsEl} transition:slide={{ duration: 260 }}>
-				<h3 class="lp-label" id="method-label"><span>2</span>Цэнэглэх арга</h3>
+				<h3 class="lp-label" id="method-label"><span>2</span>Хүлээн авах арга</h3>
 				<MethodList />
 			</section>
 
-			<div class="lp-pay" transition:slide={{ duration: 260 }}>
-				<div class="lp-pay-sum">
-					<span class="lp-pay-robux">{formatNumber(robux)} Robux</span>
-					<small>{methodName || 'Арга сонгоно уу'}</small>
+			{#if canPay}
+				<div class="lp-pay">
+					<div class="lp-pay-sum">
+						<span class="lp-pay-robux">{checkout.fruit?.title || formatNumber(robux)+' Robux'}</span>
+						<small>@{checkout.username} · {chosen?.eta}</small>
+					</div>
+					<strong class="lp-pay-price">{formatMnt(price)}</strong>
 				</div>
-				<strong class="lp-pay-price"><CountUp to={price} from={0} duration={0.5} separator="," trigger="load" />₮</strong>
-			</div>
-			<button type="button" class="lp-cta" disabled={!canPay || busy} onclick={pay}>
-				{busy ? 'Түр хүлээнэ үү…' : 'Төлөх'}
-			</button>
-			{#if error}<p class="lp-note is-error" role="alert">{error}</p>{/if}
+				{#if checkout.gateway}
+					<button type="button" class="lp-cta" disabled={busy || checkout.switching} onclick={pay}>
+						{busy ? 'Түр хүлээнэ үү…' : 'Шалгаад төлөх'}
+					</button>
+					<small class="lp-channel">{checkout.wire ? 'QPay · QR код · Банкны апп — Wire' : 'QPay · Банкны апп · Карт — Bonum'}</small>
+				{:else}
+					<p class="lp-note is-error">Онлайн төлбөр түр идэвхгүй байна. <button class="lp-link" onclick={()=>checkout.loadContact()}>Дахин шалгах</button></p>
+				{/if}
+			{/if}
 		{/if}
 	{/if}
+	<div class="lp-self">
+		<a href="/app#orders">Миний захиалга</a>
+		{#if !(checkout.order ? checkout.order.method === 'fruit' : checkout.shop === 'fruit')}
+		<details><summary>Төлсөн ч Robux ороогүй бол яах вэ?</summary>
+			<p>Мөнгө суутгагдсан бол дахин төлөхгүйгээр «Миний захиалга» хэсэгт төлөвөө шалгаарай. Game Pass зарагдсан бол <a href="https://www.roblox.com/transactions" target="_blank" rel="noopener noreferrer">Roblox / My Transactions</a> хэсгээс Pending Robux-аа харна. VIP эрх нь өмнөх Pending хугацааг богиносгохгүй.</p>
+		</details>
+		{/if}
+	</div>
 </div>
 
 <JoinPrompt />
-
-{#if checkout.demo}<DemoPanel />{/if}

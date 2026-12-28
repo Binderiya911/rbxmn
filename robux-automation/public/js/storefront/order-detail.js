@@ -13,6 +13,9 @@
 
 import { $, escapeHtml } from '../common/dom.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
+import { request, jsonBody } from '../common/api.js';
+import { canRequestRefund, statusView } from './order-status-view.js';
+import { fruitContact } from '../common/shop.mjs';
 import { resumeOrder } from './order.js';
 import { resumeGiftCard } from './gift-cards.js';
 
@@ -40,7 +43,7 @@ function field(label, value, { mono = false, copyId = null } = {}) {
 // to the panel that already knows how to draw the payment leg, rather than
 // this dialog growing a second copy of it.
 function actionFor(entry) {
-  if (entry.kind === 'order' && entry.resumable) {
+  if (entry.kind === 'order' && entry.resumable && !entry.status.startsWith('refund')) {
     return { label: 'Захиалгыг үргэлжлүүлэх', run: () => resumeOrder(entry.raw) };
   }
   if (entry.kind === 'gift' && entry.status === 'awaiting_payment') {
@@ -49,13 +52,13 @@ function actionFor(entry) {
   return null;
 }
 
-export function openOrderDetail(entry) {
+export function openOrderDetail(entry, refresh) {
   const dialog = $('order-detail');
   if (!dialog) return;
   openEntry = entry;
 
   $('order-detail-kind').textContent = KIND_LABEL[entry.kind] || 'Захиалга';
-  $('order-detail-title').textContent = `${formatNumber(entry.robux)} Robux`;
+  $('order-detail-title').textContent = entry.productName || `${formatNumber(entry.robux)} Robux`;
   $('order-detail-status').className = `badge ${entry.view.badge}`;
   $('order-detail-status').textContent = entry.view.label;
 
@@ -75,9 +78,42 @@ export function openOrderDetail(entry) {
     entry.bonusRobux
       ? field('Бонус', `+${formatNumber(entry.bonusRobux)} Robux`, { mono: true })
       : '',
-    field('Гүйлгээний утга', entry.reference, { mono: true, copyId: 'order-detail-reference' }),
+    field(entry.productName ? 'Захиалгын ID' : 'Гүйлгээний утга', entry.reference, { mono: true, copyId: 'order-detail-reference' }),
     field('Бэлгийн картын код', entry.code, { mono: true, copyId: 'order-detail-code' })
   ].join('');
+
+  const contact = $('order-detail-facebook');
+  contact.hidden = !entry.productName || !['payment_approved','fulfillment_pending','fulfillment_processing'].includes(entry.status);
+  if (!contact.hidden) contact.href = fruitContact;
+  const refund = $('order-detail-refund');
+  refund.hidden = entry.kind !== 'order' || !canRequestRefund(entry.status, entry.raw.delivery_method, entry.reference);
+  refund.textContent = 'Буцаалт хүсэх';
+  refund.disabled = false;
+  let confirming = false;
+  refund.onclick = async () => {
+    if (!confirming) {
+      confirming = true;
+      noteEl.hidden = false;
+      noteEl.textContent = 'Хүргэлтийг зогсоож буцаалт хүсэх үү? Оператор гүйлгээг шалгана. Game Pass аль хэдийн зарагдсан бол төлбөр буцаахгүй. Болих бол хаана уу.';
+      refund.textContent = 'Хүсэлт илгээх';
+      actionButton.hidden = true;
+      return;
+    }
+    refund.disabled = true;
+    try {
+      const data = await request('/orders/' + entry.id + '/refund', jsonBody('POST', {confirmed:true}));
+      if (openEntry === entry && refund.disabled) {
+        const view = statusView(data.status);
+        $('order-detail-status').textContent = view.label;
+        noteEl.textContent = view.note;
+        refund.hidden = true;
+      }
+    } catch (error) {
+      if (openEntry === entry) noteEl.textContent = error.message;
+    } finally {
+      await refresh?.();
+    }
+  };
 
   const action = actionFor(entry);
   const actionButton = $('order-detail-action');

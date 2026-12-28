@@ -17,6 +17,7 @@ const SALES_SOURCE = `WITH sales AS (
       u.roblox_id,
       gp.payment_reference,
       gp.delivery_method,
+      gp.name,
       COALESCE(gp.delivered_robux, gp.price, 0) AS robux,
       COALESCE(gp.amount_mnt, 0) AS mnt,
       COALESCE(gp.completed_at, gp.created_at) AS completed_at,
@@ -37,14 +38,17 @@ const SALES_SOURCE = `WITH sales AS (
 // substring would drag in every account that merely contains it.
 const SALES_FILTER = `WHERE (?::date IS NULL OR day >= ?::date)
     AND (?::date IS NULL OR day <= ?::date)
+    AND (?::boolean IS NULL OR (delivery_method = 'fruit') = ?::boolean)
     AND (?::text IS NULL
+      OR (delivery_method = 'fruit' AND name ILIKE ?)
       OR username ILIKE ?
       OR payment_reference ILIKE ?
       OR roblox_id::text = ?)`;
 
-function salesFilterParams({ from = null, to = null, search = null }) {
+function salesFilterParams({ from = null, to = null, search = null, product = null }) {
   const like = search === null ? null : `%${search}%`;
-  return [from, from, to, to, search, like, like, search];
+  const isFruit = product === 'fruit' ? true : product === 'robux' ? false : null;
+  return [from, from, to, to, isFruit, isFruit, search, like, like, like, search];
 }
 
 module.exports = (db) => ({
@@ -175,7 +179,7 @@ module.exports = (db) => ({
   // only offered to returning buyers.
   hasCompletedOrder: (userId, callback) => {
     db.get(
-      `SELECT 1 AS found FROM game_passes WHERE user_id = ? AND status = ? LIMIT 1`,
+      `SELECT 1 AS found FROM game_passes WHERE user_id = ? AND status = ? AND delivery_method <> 'fruit' LIMIT 1`,
       [userId, ORDER_STATUS.COMPLETED],
       (err, row) => callback(err, Boolean(row))
     );
@@ -186,7 +190,7 @@ module.exports = (db) => ({
   getFirstCompletedOrderAt: (userId, callback) => {
     db.get(
       `SELECT MIN(COALESCE(completed_at, created_at)) AS first_at
-       FROM game_passes WHERE user_id = ? AND status = ?`,
+       FROM game_passes WHERE user_id = ? AND status = ? AND delivery_method <> 'fruit'`,
       [userId, ORDER_STATUS.COMPLETED],
       (err, row) => callback(err, row?.first_at || null)
     );
@@ -209,7 +213,7 @@ module.exports = (db) => ({
   // order only holds its reservation for a day; after that it is abandoned.
   sumRobuxSendSince: (userId, sinceIso, callback) => {
     const unpaid = [ORDER_STATUS.REQUESTED, ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED];
-    const dead = [ORDER_STATUS.FAILED, ORDER_STATUS.LEGACY];
+    const dead = [ORDER_STATUS.FAILED, ORDER_STATUS.LEGACY, ORDER_STATUS.REFUNDED];
     const params = [sinceIso, ...dead, ...unpaid];
     let sql = `SELECT COALESCE(SUM(COALESCE(delivered_robux, price, 0)), 0) AS total
       FROM game_passes
@@ -222,6 +226,15 @@ module.exports = (db) => ({
       params.push(userId);
     }
     db.get(sql, params, (err, row) => callback(err, err ? 0 : Number(row?.total || 0)));
+  },
+
+  createFruitOrder: (userId, product, amountMnt, reference, callback) => {
+    db.run(`INSERT INTO game_passes
+      (user_id, name, description, price, listed_price, amount_mnt, payment_reference,
+       delivered_robux, bonus_percent, delivery_method, status)
+      VALUES (?, ?, ?, 0, ?, ?, ?, 0, 0, 'fruit', '${ORDER_STATUS.AWAITING_PAYMENT}')`,
+      [userId, product.title, 'Blox Fruits · ' + product.id, product.amount, amountMnt, reference],
+      function (error) { callback(error, error ? null : this.lastID); });
   },
 
   createGroupOrder: (userId, desiredRobux, amountMnt, ratePer100Mnt, paymentReference, deliveredRobux, bonusPercent, callback) => {
@@ -365,6 +378,7 @@ module.exports = (db) => ({
     const sql = `${SALES_SOURCE}
       SELECT
         COUNT(*) AS orders,
+        COUNT(*) FILTER (WHERE delivery_method = 'fruit') AS fruits,
         COALESCE(SUM(robux), 0) AS robux,
         COALESCE(SUM(mnt), 0) AS mnt
       FROM sales
@@ -377,7 +391,7 @@ module.exports = (db) => ({
   // order it has ever completed to the browser.
   searchSales: (filters, limit, offset, callback) => {
     const sql = `${SALES_SOURCE}
-      SELECT id, username, roblox_id, payment_reference, delivery_method, robux, mnt, completed_at
+      SELECT id, username, roblox_id, payment_reference, delivery_method, name, robux, mnt, completed_at
       FROM sales
       ${SALES_FILTER}
       ORDER BY completed_at DESC, id DESC

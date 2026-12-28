@@ -42,6 +42,13 @@ const SELLER_PAYOUT_RATE = 0.70;
 // you which order it belongs to. Match it by id through the admin queue.
 const GAME_PASS_IDENTITY = { name: 'rbxmn', description: 'rbxmn' };
 
+async function validTopup({packageId, robuxAmount, fruitId}) {
+  if (fruitId !== undefined) return false;
+  if (robuxAmount === undefined) return Number.isSafeInteger(Number(packageId)) && Number(packageId) > 0;
+  const { quoteRobux } = await import('../../public/js/common/shop.mjs');
+  return packageId === undefined && Boolean(quoteRobux(robuxAmount));
+}
+
 class GamePassController {
   constructor(dbHelpers, RobloxAuth) {
     this.dbHelpers = dbHelpers;
@@ -83,20 +90,21 @@ class GamePassController {
     }));
   }
 
-  // Prices one package for one buyer.
-  //
-  // Both order routes go through here, and that is the point: they used to
-  // carry a copy of this sequence each, so any change to how bonuses or
-  // discounts are applied had to be made twice or the two routes would quote
-  // different totals for the same package.
-  //
-  // Every input is read server-side. The client sends a package id and
-  // nothing else — no price, no bonus, no referral code — so there is nothing
-  // in the request that can move the number.
-  async quotePackage(userId, packageId) {
-    const pkg = await new Promise((resolve, reject) => {
-      this.dbHelpers.getPackageById(Number(packageId), (error, row) => (error ? reject(error) : resolve(row)));
-    });
+  // An exact quantity always uses the tier schedule, never a browser price.
+  // Existing package ids continue to resolve against the admin catalogue.
+  async quotePackage(userId, packageId, amount) {
+    let pkg;
+    if (amount !== undefined) {
+      const { quoteRobux } = await import('../../public/js/common/shop.mjs');
+      const rate = quoteRobux(amount);
+      if (rate && packageId === undefined) {
+        pkg = { robux_amount: amount, price_mnt: rate.priceMnt, discount_percent: rate.discountPercent, is_active: true };
+      }
+    } else {
+      pkg = await new Promise((resolve, reject) => {
+        this.dbHelpers.getPackageById(Number(packageId), (error, row) => (error ? reject(error) : resolve(row)));
+      });
+    }
     if (!pkg || !pkg.is_active) {
       const error = new Error('Сонгосон Robux багц олдсонгүй.');
       error.code = 'PACKAGE_NOT_FOUND';
@@ -166,6 +174,7 @@ class GamePassController {
       ratePer100Mnt: order.rate_per_100_mnt,
       paymentReference: order.payment_reference,
       deliveryMethod: order.delivery_method,
+      productName: order.delivery_method === 'fruit' ? order.name : undefined,
       messengerUrl: order.delivery_method === 'manual' ? messengerUrl() : null,
       banks: await this.getBankDetails(),
       status: order.status
@@ -328,7 +337,7 @@ class GamePassController {
         success: false,
         error: status === 401 || status === 403
           ? 'Автоматаар Public болгох зөвшөөрөл алга. Дахин нэвтэрч зөвшөөрөх эсвэл Settings хэсгээс өөрөө Public болгоно уу.'
-          : 'Автоматаар Public болгож чадсангүй. Creator Dashboard → Settings хэсгээс өөрөө Public болгоно уу.',
+          : 'Автоматаар Public болгож чадсангүй. Creator Dashboard / Settings хэсгээс өөрөө Public болгоно уу.',
         reason: 'make_public_refused'
       });
     }
@@ -371,8 +380,8 @@ class GamePassController {
       return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
     }
 
-    if (!Number.isInteger(Number(packageId))) {
-      return res.status(400).json({ success: false, error: 'Robux багцаа сонгоно уу.' });
+    if (!await validTopup(req.body)) {
+      return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
 
     // Renewed silently through the OAuth refresh token; only a buyer whose
@@ -453,7 +462,7 @@ class GamePassController {
         });
       }
 
-      const quote = await this.quotePackage(req.session.userId, packageId);
+      const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
       const listedPrice = Math.ceil(deliveredRobux / SELLER_PAYOUT_RATE);
 
@@ -498,6 +507,7 @@ class GamePassController {
           banks: await this.getBankDetails()
         }),
         message: 'Game Pass үүслээ. Төлбөр баталгаажуулах дараалалд нэмэгдлээ.',
+        deliveryMethod: 'gamepass',
         gamePassId: robloxGamePass.gamePassId,
         purchaseUrl: `https://www.roblox.com/game-pass/${robloxGamePass.gamePassId}`,
         listedPrice
@@ -522,9 +532,9 @@ class GamePassController {
       return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
     }
 
-    const packageId = Number(req.body.packageId);
-    if (!Number.isInteger(packageId)) {
-      return res.status(400).json({ success: false, error: 'Robux багцаа сонгоно уу.' });
+    const { packageId } = req.body;
+    if (!await validTopup(req.body)) {
+      return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
 
     try {
@@ -584,7 +594,7 @@ class GamePassController {
         });
       }
 
-      const quote = await this.quotePackage(req.session.userId, packageId);
+      const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
       const paymentReference = await generateUniqueReference(this.dbHelpers);
 
@@ -610,6 +620,7 @@ class GamePassController {
           banks: await this.getBankDetails()
         }),
         message: 'Захиалга үүслээ. Төлбөр баталгаажуулах дараалалд нэмэгдлээ.',
+        deliveryMethod: 'group',
         groupId,
         groupUrl: `https://www.roblox.com/groups/${groupId}`
       });
@@ -625,6 +636,34 @@ class GamePassController {
     }
   }
 
+  // The Robux figure on the poster determines the price only. The
+  // operator delivers one named permanent fruit, never a currency payout.
+  async createFruitOrder(req, res) {
+    const { fruitId, packageId, robuxAmount } = req.body;
+    const { fruitById, quoteRobux } = await import('../../public/js/common/shop.mjs');
+    const product = fruitById(fruitId);
+    if (!product || packageId !== undefined || robuxAmount !== undefined)
+      return res.status(400).json({success:false, error:'Жимсээ дахин сонгоно уу.'});
+    const userId = req.session.userId;
+    try {
+      await ensurePhoneLinked(this.dbHelpers, userId);
+      const existing = await this.getActiveOrderForUser(userId);
+      if (existing) return this.respondWithExistingOrder(res, existing);
+      const paymentReference = await generateUniqueReference(this.dbHelpers);
+      const amountMnt = quoteRobux(product.amount).total;
+      const orderId = await new Promise((resolve,reject) => {
+        this.dbHelpers.createFruitOrder(userId, product, amountMnt, paymentReference,
+          (err,id) => err ? reject(err) : resolve(id));
+      });
+      res.json({success:true, orderId, amountMnt, paymentReference, deliveryMethod:'fruit',
+        productName:product.title, status:'awaiting_payment', deliveredRobux:0, requestedRobux:0});
+    } catch (error) {
+      if (error.code === 'PHONE_NOT_LINKED') return res.status(403).json({success:false,error:error.message});
+      console.error('Fruit order failed', error.code);
+      res.status(500).json({success:false,error:'Захиалга үүсгэж чадсангүй. Дахин оролдоно уу.'});
+    }
+  }
+
   // The route for everyone neither automatic route can serve — see
   // services/manual-route.js. Priced and referenced exactly like a group
   // order; the difference is that an admin delivers it from a Messenger chat.
@@ -633,9 +672,9 @@ class GamePassController {
       return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
     }
 
-    const packageId = Number(req.body.packageId);
-    if (!Number.isInteger(packageId)) {
-      return res.status(400).json({ success: false, error: 'Robux багцаа сонгоно уу.' });
+    const { packageId } = req.body;
+    if (!await validTopup(req.body)) {
+      return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
 
     // Refused before anything is written: an order whose only way forward is
@@ -654,7 +693,7 @@ class GamePassController {
         return this.respondWithExistingOrder(res, existing);
       }
 
-      const quote = await this.quotePackage(req.session.userId, packageId);
+      const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
       const paymentReference = await generateUniqueReference(this.dbHelpers);
 
@@ -702,9 +741,9 @@ class GamePassController {
   // the bot send to a friend and a paid order nobody can deliver is the worst
   // outcome this flow can produce.
   async createRobuxSendOrder(req, res) {
-    const packageId = Number(req.body.packageId);
-    if (!Number.isInteger(packageId)) {
-      return res.status(400).json({ success: false, error: 'Robux багцаа сонгоно уу.' });
+    const { packageId } = req.body;
+    if (!await validTopup(req.body)) {
+      return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
     }
 
     try {
@@ -715,7 +754,7 @@ class GamePassController {
         return this.respondWithExistingOrder(res, existing);
       }
 
-      const quote = await this.quotePackage(req.session.userId, packageId);
+      const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
 
       // Bonuses can push the delivered amount over the cap, so the check is

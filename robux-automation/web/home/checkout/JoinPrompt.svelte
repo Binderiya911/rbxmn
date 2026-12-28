@@ -27,13 +27,14 @@
 	}
 </script>
 
-<dialog class="lp-modal" bind:this={dialog} onclose={() => (checkout.joinPrompt = null)} aria-labelledby="join-title">
+<dialog class="lp-modal" bind:this={dialog} onclose={() => {checkout.joinPrompt = null;error='';}} aria-labelledby="join-title">
 	<h3 id="join-title">Манай группд нэгдэнэ үү</h3>
-	<p>Төлбөр төлөхийн өмнө манай Roblox группд нэгдэх шаардлагатай. «Группд нэгдэх» дараад Roblox дээр <b>Join</b> дарна уу, дараа нь энд буцаж ирээд «Нэгдсэн, үргэлжлүүлэх» дарна.</p>
+	<p><b>@{checkout.username}</b> аккаунтаар Roblox дээр <b>Join</b> дарж группт нэгдээд энд буцаж ирээрэй.</p>
+	<p>Энэ захиалгаа одоо төлж болно. Анхны цэнэглэлт болон группийн гишүүнчлэл тус бүр 14 хоног болоход VIP эрх нээгдэнэ.</p>
 	{#if checkout.joinPrompt?.error || error}
 		<p class="lp-note is-error" role="alert">{checkout.joinPrompt?.error || error}</p>
 	{/if}
-	<button type="button" class="lp-cta" onclick={() => checkout.joinGroup()}>Группд нэгдэх ↗</button>
+	<button type="button" class="lp-cta" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
 	<button type="button" class="lp-ghost lp-wide" onclick={proceed} disabled={busy}>{busy ? 'Шалгаж байна…' : 'Нэгдсэн, үргэлжлүүлэх'}</button>
 	<button type="button" class="lp-link" onclick={() => (checkout.joinPrompt = null)}>Хаах</button>
 </dialog>

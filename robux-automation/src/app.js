@@ -12,7 +12,7 @@ dotenv.config({ path: path.join(__dirname, '../config/.env') });
 const { requireAdminAuth, adminLogin, adminRegister } = require('./middleware/admin-auth');
 const { cspNonce, securityHeaders, permissionsPolicy, nonceStampedHtml } = require('./middleware/security-headers');
 const { PostgresSessionStore } = require('./middleware/session-store');
-const { blockKnownScrapers, globalLimiter } = require('./middleware/anti-scraping');
+const { blockKnownScrapers, globalLimiter, GATEWAY_CALLBACK_PATHS: signedPaths } = require('./middleware/anti-scraping');
 
 // Import services
 const RobloxAuth = require('./services/roblox-auth');
@@ -94,11 +94,9 @@ app.use(globalLimiter);
 // Explicit ceilings. Every JSON endpoint here takes a handful of fields, so
 // anything larger is either a mistake or an attempt to tie up memory.
 //
-// The Bonum webhook is signed over its exact bytes, and re-serialising the
-// parsed object is not guaranteed to reproduce them — so for that one path
-// the raw buffer is kept alongside the parsed body.
+// Signatures cover the exact bytes, including whitespace.
 const keepRawBodyForWebhook = (req, res, buffer) => {
-  if (req.originalUrl.split('?')[0] === '/payments/bonum/webhook') req.rawBody = Buffer.from(buffer);
+  if (signedPaths.has(req.originalUrl.split('?')[0])) req.rawBody = Buffer.from(buffer);
 };
 app.use(bodyParser.json({ limit: '64kb', verify: keepRawBodyForWebhook }));
 app.use(bodyParser.urlencoded({ extended: true, limit: '64kb', verify: keepRawBodyForWebhook }));

@@ -1,0 +1,234 @@
+/* The landing theme and its Nunito fonts come from /dist/site.css.
+   Map the operator controls onto those same colours, including dialogs. */
+body.lp.operator {
+  --bg: var(--lp-bg);
+  --bg-soft: var(--lp-card);
+  --bg-raise: var(--lp-blue-soft);
+  --bg-deep: #f7faff;
+  --border: var(--lp-line);
+  --border-strong: var(--lp-line-strong);
+  --surface: #f6f9ff;
+  --surface-hover: var(--lp-blue-soft);
+  --dim: #40577f;
+  --faint: #596e95;
+  --venom: var(--lp-blue);
+  --venom-deep: var(--lp-blue-deep);
+  --venom-text: var(--lp-blue-deep);
+  --venom-lit: #85acff;
+  --venom-soft: var(--lp-blue-soft);
+  --venom-line: var(--lp-line-strong);
+  --accent: #c82e3c;
+  --accent-text: #b52c38;
+  --accent-soft: var(--lp-red-soft);
+  --danger: var(--accent-text);
+  --danger-bg: var(--lp-red-soft);
+  --ok: #267137;
+  --ok-soft: var(--lp-green-soft);
+  --warn: #914700;
+  --warn-soft: var(--lp-orange-soft);
+  --body: Nunito, 'Segoe UI', sans-serif;
+  --display: var(--body);
+  --mono: var(--body);
+  --stroke: 1px;
+  --radius: 22px;
+  --lift: 2px;
+  --lift-sm: 1px;
+  --shadow: 0 12px 32px -19px #204fba42;
+  --shadow-lg: 0 25px 65px -26px #204fba59;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.operator .lp-dots {pointer-events:none}
+.operator .page {width:min(1320px, calc(100% - 3rem))}
+.operator .topbar {background:#f2f6ffef; border-color:var(--lp-line)}
+.operator .topbar-inner {gap:.65rem; min-height:var(--topbar-h)}
+.operator .nav {margin-left:auto; min-width:0}
+.operator #admin-username {overflow:hidden; text-overflow:ellipsis; display:block; font-weight:800; min-width:0}
+.operator-tag {
+  display:inline-block;
+  vertical-align:middle;
+  padding:.25rem .6rem;
+  color:var(--lp-blue-deep);
+  background:#e0eaff;
+  font-size:.8rem;
+  font-weight:900;
+  border-radius:9px;
+}
+.ui-icon {height:19px; width:19px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none}
+.admin-nav-link {justify-content:start; font-weight:800; border-radius:12px; gap:.65rem}
+.admin-nav-link:hover {color:var(--lp-blue-deep)}
+.admin-nav-link[aria-current="page"] {background:var(--lp-blue); color:white; box-shadow:0 4px 12px #2f6bff29}
+.admin-nav-label {font-weight:900}
+.admin-nav-count {margin-left:auto; background:#ffe196; color:#6a3600}
+@media(min-width:901px) {
+  .operator .admin-layout {grid-template-columns:235px minmax(0,1fr); gap:1.45rem; padding-top:1.5rem}
+  .admin-nav {max-height:calc(100dvh - var(--topbar-h) - 2.4rem); overflow-y:auto; scrollbar-width:thin; padding:1.25rem .85rem}
+  .admin-nav-group + .admin-nav-group {border-top:1px solid var(--border); padding-top:1rem}
+}
+
+/* Illustration stays behind the heading and outside its text column. */
+.admin-heading, .login-art {
+  --portrait:url('/img/avatars/captain.webp');
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:linear-gradient(110deg,#fff 38%,#e7efff 86%);
+  border:1px solid var(--lp-line);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+}
+.admin-heading {align-items:center; min-height:132px; padding:1.4rem 205px 1.4rem 1.65rem; margin-bottom:1rem}
+.admin-heading::before,.login-art::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0 0 0 auto;
+  width:240px;
+  background:
+    var(--portrait) right 34px top 5px / 150px auto no-repeat,
+    radial-gradient(circle at 13% 29%, white 0 5px,transparent 6px),
+    radial-gradient(circle at 91% 32%, #fff 0 8px,transparent 9px),
+    radial-gradient(circle at 53% 82%, var(--lp-band) 0 91px, transparent 92px 99px,#fff 100px 102px,transparent 103px);
+}
+[data-view="sales"] .admin-heading,[data-view="audit"] .admin-heading {--portrait:url('/img/avatars/success-thumbs.webp')}
+[data-view="catalog"] .admin-heading,[data-view="referrals"] .admin-heading {--portrait:url('/img/avatars/bonus-megaphone.webp')}
+[data-view="gift-cards"] .admin-heading,[data-view="users"] .admin-heading {--portrait:url('/img/avatars/bunny.webp')}
+[data-view="group"] .admin-heading,[data-view="account"] .admin-heading {--portrait:url('/img/avatars/wizard.webp')}
+.admin-heading .h2,.login-card .h2 {font-size:clamp(1.65rem,2.6vw,2.15rem); font-weight:900; margin:0}
+.admin-heading-sub {font-weight:700; color:var(--dim); max-width:58ch}
+.stat-strip {border:0; background:none; box-shadow:none; gap:.8rem; overflow:visible; margin-bottom:1rem}
+.operator .stat {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:0 .75rem;
+  background:white;
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:1rem;
+  box-shadow:var(--shadow);
+}
+.stat .ui-icon {grid-row:span 2; width:44px; height:44px; padding:10px; border-radius:14px; color:var(--lp-blue-deep); background:var(--lp-blue-soft)}
+.stat-review .ui-icon {background:#fff1db; color:#c56a09}
+.stat-fruit .ui-icon {background:#f1eaff; color:#8345df}
+.stat-robux .ui-icon {background:#e4f8ec; color:#198557}
+.stat span {font-weight:800; font-size:.82rem; text-transform:none; letter-spacing:0}
+.stat strong {font-size:1.5rem; font-weight:900; line-height:1.12; overflow-wrap:anywhere}
+.operator .admin-card {padding:clamp(1rem,1.8vw,1.55rem); box-shadow:var(--shadow)}
+.operator .panel-head {padding:0; border:0; gap:.7rem; align-items:center; margin-bottom:1rem}
+.panel-head .h3 {font-size:1.22rem; font-weight:900}
+.panel-head > div {min-width:0; overflow-wrap:anywhere}
+.ledger-section .panel-head > div {flex:1 1 270px}
+.operator .btn {
+  border:1px solid transparent;
+  color:white;
+  background:#245de3;
+  box-shadow:0 5px 14px -6px #2f6bff80;
+  line-height:1.25;
+}
+.operator .btn:hover {background:var(--lp-blue-deep); color:white; transform:translateY(-1px)}
+.operator .btn:active {transform:translateY(1px); box-shadow:none}
+.operator .btn:disabled {box-shadow:none; transform:none}
+.operator .btn.btn-sm {padding:.56rem .85rem; min-height:38px; font-size:.83rem; border-radius:12px}
+.operator .btn.btn-ghost {color:var(--lp-blue-deep); background:var(--lp-blue-soft); border-color:transparent; box-shadow:none}
+.operator .btn.btn-ghost:hover {background:#dbe6ff}
+.operator .btn.btn-danger {background:var(--danger-bg); color:var(--danger); border-color:#ffcfd5; box-shadow:none}
+.operator .btn.btn-danger:hover,.operator .btn.btn-blood {background:var(--danger); color:white}
+.operator :is(input,textarea,select) {font-weight:700; min-width:0}
+.operator .field label {font-weight:800}
+.operator .app-dialog::backdrop {background:#182b526b; backdrop-filter:blur(4px)}
+.operator .app-dialog h2 {font-size:1.23rem; font-weight:900}
+.operator .app-dialog-message {font-size:.95rem; overflow-wrap:anywhere}
+.operator .badge {font-size:.74rem; padding:.22rem .55rem; text-transform:none; letter-spacing:0; line-height:1.35; white-space:normal; border:0}
+.operator .badge-pending {color:var(--warn); background:var(--warn-soft)}
+.operator .badge-danger {color:var(--danger); background:var(--danger-bg)}
+.operator .badge-ok {color:var(--ok); background:var(--ok-soft)}
+.operator .chip {font-weight:800; padding:.35rem .63rem; gap:.3rem; border-radius:11px}
+.operator .chip:hover {color:var(--lp-blue-deep)}
+.operator .chip:disabled {opacity:.65; background:var(--surface)}
+.operator .chip:is([aria-checked=true],[aria-pressed=true]) {background:var(--lp-blue); color:#fff; border-color:var(--lp-blue)}
+.operator .chip[aria-pressed=true] .chip-count {color:white; background:#ffffff36}
+.chip-count {font-weight:900}
+.ledger-section .list-toolbar {margin-bottom:.6rem; gap:.9rem}
+.toolbar-search {order:-1; flex:1 0 100%; max-width:none; position:relative}
+.toolbar-search .ui-icon {position:absolute; left:1rem; top:50%; transform:translateY(-50%); color:var(--faint)}
+#order-search {padding-left:2.85rem}
+.list-summary {font-size:.85rem; font-weight:750}
+.operator .ref-code {font:700 .78rem ui-monospace,Consolas,monospace; padding:.32rem .5rem; border:none; letter-spacing:0}
+.operator button.ref-code:hover {background:#d5e4ff}
+.operator td,.operator th {padding:.85rem .6rem; overflow-wrap:anywhere}
+.operator th {font-size:.78rem; letter-spacing:0; text-transform:none; background:#f2f6ff; font-weight:850}
+.operator th:first-child {border-radius:12px 0 0 12px}
+.operator th:last-child {border-radius:0 12px 12px 0}
+.operator td strong {font-weight:900}
+.operator td small {font-weight:650; line-height:1.45}
+.operator td a {color:var(--lp-blue-deep)}
+.operator .editable-row {overflow-wrap:anywhere}
+.operator .shop-rates div {border-radius:14px; background:var(--bg-deep)}
+.shop-rates strong {font-weight:900}
+.ordered-product {display:flex; align-items:center; gap:.6rem; font-weight:850}
+.fruit-art,.robux-art {width:38px; height:38px; flex:none; border-radius:11px; overflow:hidden}
+.robux-art {display:grid; place-items:center; background:var(--lp-blue-soft)}
+.robux-art::after {
+  content:"";
+  width:23px; height:23px;
+  background:var(--lp-blue);
+  clip-path:polygon(50% 0,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%,50% 0,50% 35%,35% 35%,35% 65%,65% 65%,65% 35%,50% 35%);
+}
+.shop-rates .fruit-art {float:left; margin:.22rem .7rem 0 0}
+.shop-rates span {font-weight:750}
+.fruit-rates summary {padding-bottom:0}
+.fruit-rates[open] summary {padding-bottom:1rem}
+@media(min-width:621px) {
+  .operator td.action-buttons {display:table-cell}
+  td.action-buttons button + button {margin-top:.45rem}
+  .operator tr:last-child td {border-bottom:0}
+}
+.login-card {width:min(425px,100%); border-color:var(--border); border-radius:26px}
+.login-card::before {display:none}
+.login-card .operator-tag {margin-left:.4rem; vertical-align:4px}
+.login-card > p {margin-top:.6rem}
+.login-card .back-link {color:var(--lp-blue-deep); font-weight:800}
+.login-art {height:130px; margin:1rem 0 1.25rem; background:#e6efff; border:none; box-shadow:none; --portrait:url('/img/avatars/bunny.webp')}
+.login-art::before {right:50%; transform:translateX(50%)}
+@media(max-width:1120px) {
+  .operator .stat {padding:.8rem; gap:0 .55rem}
+  .stat .ui-icon {width:36px; height:36px; padding:8px; border-radius:11px}
+  .stat span {font-size:.75rem}
+}
+@media(max-width:900px) {
+  .operator .page {width:calc(100% - 2.5rem)}
+  .operator .admin-nav {background:#f2f6fff2; align-items:center; gap:.4rem}
+  .admin-nav-link {background:white}
+}
+@media(max-width:720px) {
+  .stat-strip {grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem}
+  .admin-heading {padding:1.1rem 118px 1.1rem 1.1rem; min-height:108px}
+  .admin-heading::before {width:130px; height:120px; bottom:0; top:auto; background-size:110px auto,auto,auto,auto; background-position:right 2px bottom -12px,center,center,center}
+  .admin-heading-sub {font-size:.81rem; line-height:1.4}
+  .operator .admin-heading .h2 {font-size:1.45rem}
+  .operator .chip-row {gap:.35rem}
+  .operator .chip {font-size:.8rem; min-height:40px}
+  .operator .sales-filter-fields .field {flex:1 1 145px; min-width:0}
+}
+@media(max-width:620px) {
+  .operator .page {width:calc(100% - 1.5rem)}
+  .operator .admin-nav {margin:0 -.75rem; padding:.5rem .75rem}
+  .operator .nav, .operator .topbar-inner {gap:.3rem}
+  .operator .topbar .lp-word {font-size:1.35rem}
+  .operator #admin-username {font-size:.74rem; padding:0 .25rem}
+  .operator .topbar .operator-tag {font-size:.72rem; padding:.18rem .36rem}
+  .operator .admin-card {padding:.9rem}
+  .operator .stat {padding:.7rem; gap:0 .5rem}
+  .operator .stat strong {font-size:1.28rem}
+  .operator .panel-head .h3 {font-size:1.1rem}
+  .ledger-section .panel-head > div {flex:1 1 140px}
+  .operator #refresh-orders {font-size:.76rem; padding:.45rem .6rem}
+  .operator .admin-main td {padding:.48rem; gap:.2rem .5rem}
+  .operator .admin-main td::before {font-weight:850; text-transform:none; font-size:.76rem}
+  .operator tbody tr {background:#f9fbff; border-radius:16px}
+  .operator td.action-buttons button {flex:1 1 auto; min-height:44px}
+  .operator .editable-row {flex-wrap:wrap; gap:.55rem}
+  .operator .login-card {padding:1.4rem}
+  .operator #order-search::placeholder {font-size:.8rem}
+}

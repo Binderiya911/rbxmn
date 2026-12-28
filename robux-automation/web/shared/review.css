@@ -1,0 +1,35 @@
+body:has(.rbx-review[open]) { overflow:hidden }
+dialog.rbx-review {
+  border:0; padding:0; border-radius:26px; margin:auto; background:white; color:#162647;
+  width:min(440px,calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 28px);
+  overflow:auto; overscroll-behavior:contain; box-shadow:0 28px 80px #08183855; font-family:inherit;
+}
+.rbx-review::backdrop { background:#09132ebd; backdrop-filter:blur(5px) }
+.rbx-review form { margin:0; display:block }
+.rbx-review .review-banner {
+  display:flex; align-items:center; padding:20px 5% 17px 6%; color:white; position:relative; isolation:isolate; overflow:hidden;
+  background:repeating-conic-gradient(from 0deg at 82% 86%,#ffffff16 0 10deg,transparent 10deg 20deg),linear-gradient(115deg,#bc1b39,#ff5931);
+  border-bottom:5px solid #ffc851;
+}
+.rbx-review.is-fruit .review-banner {background:linear-gradient(110deg,#33208c,#595cf4 58%,#4ebefe);border-color:#82dfff}
+.rbx-review.is-fruit .review-banner h2 {font-size:clamp(28px,9vw,42px);text-shadow:0 3px #24217466}
+.rbx-review.is-vip .review-banner { background:linear-gradient(100deg,#2545ca,#337bff) }
+.rbx-review .review-banner small { font-weight:900; font-size:clamp(10px,2.8vw,13px); color:#fff8c2; letter-spacing:.05em }
+.rbx-review .review-banner h2 { font-size:clamp(37px,11vw,57px); font-weight:1000; line-height:1.06; letter-spacing:-.055em; margin:5px 0; color:white; text-shadow:0 3px #70142a70 }
+.rbx-review.is-vip h2 { max-width:62%; font-size:clamp(25px,8vw,35px) }
+.rbx-review .review-banner b { font-size:clamp(16px,4vw,21px); font-weight:900 }
+.rbx-review img { width:44%; position:absolute; top:-4%; right:-3%; z-index:-1; transform:rotate(7deg); filter:drop-shadow(-3px 3px 0 white) }
+.rbx-review .review-content { padding:clamp(16px,4vw,24px); display:grid; gap:14px; font-size:15px; line-height:1.42; font-weight:700 }
+.rbx-review p { margin:0; color:#374862; font-size:inherit; line-height:inherit }
+.rbx-review .review-recipient { background:#f1f5ff; border:1px solid #d4e1ff; padding:12px; border-radius:15px; text-align:center; display:grid; gap:2px }
+.rbx-review .review-recipient small { color:#526582; font-size:13px }
+.rbx-review .review-recipient strong { font-size:clamp(18px,5vw,24px); font-weight:900; overflow-wrap:anywhere }
+.rbx-review button { font:inherit; font-size:14px; font-weight:850; color:#194fd4; border:none; background:transparent; cursor:pointer; padding:4px }
+.rbx-review .review-total { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px; font-size:18px; font-weight:900 }
+.rbx-review label { display:flex; align-items:center; gap:12px; cursor:pointer; font-weight:800; font-size:14px; color:#203254 }
+.rbx-review input { width:23px; height:23px; flex:none; accent-color:#245ff0; margin:0; cursor:pointer }
+.rbx-review .review-ok { color:white; background:#245ff0; font-size:16px; border-radius:14px; padding:14px; box-shadow:0 4px #143ba6 }
+.rbx-review .review-ok:disabled { color:#536581; background:#dee6f4; box-shadow:none; cursor:not-allowed }
+.rbx-review button:hover:enabled { text-decoration:underline }
+.rbx-review button:focus-visible, .rbx-review input:focus-visible { outline:3px solid #2f6bff; outline-offset:2px }
+@media(max-height:630px){.rbx-review .review-content{gap:9px;padding:14px}.rbx-review .review-banner{padding-block:12px}.rbx-review .review-banner h2{font-size:34px}}

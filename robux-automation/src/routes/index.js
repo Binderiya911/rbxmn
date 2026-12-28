@@ -38,7 +38,9 @@ const ROUTE_GROUPS = [
   registerStorefrontRoutes,  // public catalogue: prices, packages, events
   registerAccountRoutes,     // profile, phone link, membership, referrals
   registerOrderRoutes,       // creating and paying for an order
+  require('./refunds'),
   registerGiftCardRoutes,
+  require('./rewards'),
   registerPaymentRoutes,     // the Bonum webhook and its test checkout
   registerAdminRoutes,
   registerCronRoutes         // the scheduled delivery sweep, called by Vercel Cron

@@ -87,7 +87,7 @@ export async function loadEvents({ force = false } = {}) {
           <span class="data-row-title">${formatNumber(pkg.robuxAmount)} Robux</span>
           <span class="data-row-meta">
             <span><s>${formatMnt(pkg.priceMnt)}</s></span>
-            <span class="sep">→</span>
+            <span class="sep">–</span>
             <span>${formatMnt(pkg.effectivePriceMnt)}</span>
           </span>
         </span>

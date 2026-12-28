@@ -24,6 +24,9 @@ const ORDER_STATUS = {
   FULFILLMENT_PENDING: 'fulfillment_pending',
   FULFILLMENT_PROCESSING: 'fulfillment_processing',
   COMPLETED: 'completed',
+  REFUND_REQUESTED: 'refund_requested',
+  REFUND_PROCESSING: 'refund_processing',
+  REFUNDED: 'refunded',
   FAILED: 'failed',
   // Rows created before the status flow existed. Excluded from every queue.
   LEGACY: 'legacy'
@@ -44,13 +47,16 @@ const ALLOWED_TRANSITIONS = {
   // A rejection is not the end of the road — the buyer can upload a corrected
   // receipt, which puts them back in the review queue.
   [ORDER_STATUS.PAYMENT_REJECTED]: [ORDER_STATUS.PAYMENT_SUBMITTED, ORDER_STATUS.FAILED],
-  [ORDER_STATUS.PAYMENT_APPROVED]: [ORDER_STATUS.FULFILLMENT_PENDING, ORDER_STATUS.FAILED],
-  [ORDER_STATUS.FULFILLMENT_PENDING]: [ORDER_STATUS.FULFILLMENT_PROCESSING, ORDER_STATUS.FAILED],
+  [ORDER_STATUS.PAYMENT_APPROVED]: [ORDER_STATUS.FULFILLMENT_PENDING, ORDER_STATUS.REFUND_REQUESTED, ORDER_STATUS.FAILED],
+  [ORDER_STATUS.FULFILLMENT_PENDING]: [ORDER_STATUS.FULFILLMENT_PROCESSING, ORDER_STATUS.REFUND_REQUESTED, ORDER_STATUS.FAILED],
   // No path back to FULFILLMENT_PENDING. Once a payout call has been made we
   // can never be sure it didn't land, so re-queueing it automatically is
   // exactly the double-delivery bug we're guarding against. An admin has to
   // look at Roblox and resolve it by hand.
   [ORDER_STATUS.FULFILLMENT_PROCESSING]: [ORDER_STATUS.COMPLETED, ORDER_STATUS.FAILED],
+  [ORDER_STATUS.REFUND_REQUESTED]: [ORDER_STATUS.REFUND_PROCESSING, ORDER_STATUS.COMPLETED],
+  [ORDER_STATUS.REFUND_PROCESSING]: [ORDER_STATUS.REFUNDED],
+  [ORDER_STATUS.REFUNDED]: [],
   [ORDER_STATUS.COMPLETED]: [],
   [ORDER_STATUS.FAILED]: [],
   [ORDER_STATUS.LEGACY]: []
@@ -73,7 +79,9 @@ const ACTIVE_STATUSES = [
   ORDER_STATUS.PAYMENT_APPROVED,
   ORDER_STATUS.PAYMENT_REJECTED,
   ORDER_STATUS.FULFILLMENT_PENDING,
-  ORDER_STATUS.FULFILLMENT_PROCESSING
+  ORDER_STATUS.FULFILLMENT_PROCESSING,
+  ORDER_STATUS.REFUND_REQUESTED,
+  ORDER_STATUS.REFUND_PROCESSING
 ];
 
 // Statuses an admin needs to act on, in the order the queue should show them.
@@ -82,10 +90,12 @@ const ADMIN_QUEUE_STATUSES = [
   ORDER_STATUS.UNDER_REVIEW,
   ORDER_STATUS.PAYMENT_APPROVED,
   ORDER_STATUS.FULFILLMENT_PENDING,
-  ORDER_STATUS.FULFILLMENT_PROCESSING
+  ORDER_STATUS.FULFILLMENT_PROCESSING,
+  ORDER_STATUS.REFUND_REQUESTED,
+  ORDER_STATUS.REFUND_PROCESSING
 ];
 
-const TERMINAL_STATUSES = [ORDER_STATUS.COMPLETED, ORDER_STATUS.FAILED];
+const TERMINAL_STATUSES = [ORDER_STATUS.REFUNDED, ORDER_STATUS.COMPLETED, ORDER_STATUS.FAILED];
 
 // Buyer-facing Mongolian labels. Kept here next to the statuses themselves so
 // adding a state can't leave the UI rendering a raw enum value.
@@ -98,6 +108,9 @@ const STATUS_LABELS_MN = {
   [ORDER_STATUS.PAYMENT_REJECTED]: 'Төлбөр татгалзсан',
   [ORDER_STATUS.FULFILLMENT_PENDING]: 'Хүргэлт хүлээгдэж байна',
   [ORDER_STATUS.FULFILLMENT_PROCESSING]: 'Хүргэлт явагдаж байна',
+  [ORDER_STATUS.REFUND_REQUESTED]: 'Буцаалтын хүсэлт хүлээн авсан',
+  [ORDER_STATUS.REFUND_PROCESSING]: 'Буцаалт хийгдэж байна',
+  [ORDER_STATUS.REFUNDED]: 'Төлбөр буцаасан',
   [ORDER_STATUS.COMPLETED]: 'Дууссан',
   [ORDER_STATUS.FAILED]: 'Амжилтгүй',
   [ORDER_STATUS.LEGACY]: 'Хуучин захиалга'
@@ -116,7 +129,7 @@ function canTransition(from, to) {
 function assertTransition(from, to) {
   if (!canTransition(from, to)) {
     throw Object.assign(
-      new Error(`Захиалгын төлөв ${from} -> ${to} руу шилжих боломжгүй.`),
+      new Error(`Захиалгын төлөв ${from} төлвөөс ${to} руу шилжих боломжгүй.`),
       { code: 'INVALID_STATUS_TRANSITION', from, to }
     );
   }

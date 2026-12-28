@@ -4,7 +4,23 @@
      picked for them. -->
 <script lang="ts">
 	import { checkout } from './store.svelte';
+	import { request } from '../../../public/js/common/api.js';
 	import { ART } from '../art';
+
+	let checkingFriend = $state(false);
+	let friendError = $state('');
+	async function checkFriend() {
+		const access = checkout.access;
+		if (!access || checkingFriend) return;
+		checkingFriend = true;
+		friendError = '';
+		try {
+			const result = await request('/robux-send/status?checkFriend=1');
+			access.send.friend = result.isFriend === true;
+			if (!access.send.friend) friendError = 'Найзын хүсэлт хараахан батлагдаагүй байна.';
+		} catch { friendError = 'Шалгаж чадсангүй. Дахин оролдоно уу.'; }
+		finally { checkingFriend = false; }
+	}
 
 	let phone = $state('');
 	let phoneError = $state('');
@@ -48,9 +64,11 @@
 	}
 </script>
 
-{#if checkout.session === 'out'}
+{#if checkout.session === 'unknown' || (checkout.session === 'in' && checkout.phone === 'unknown')}
+	<p class="lp-check">Аккаунтаа шалгаж байна…</p>
+{:else if checkout.session === 'out'}
 	<div class="lp-gate">
-		<p>Roblox аккаунтаараа нэвтэрмэгц таны боломжит цэнэглэлтийн аргууд автоматаар шалгагдана.</p>
+		<p>{checkout.fruit ? 'Жимс хүлээн авах Roblox аккаунтаараа нэвтэрнэ үү.' : 'Roblox аккаунтаараа нэвтэрмэгц таны боломжит цэнэглэлтийн аргууд автоматаар шалгагдана.'}</p>
 		<button type="button" class="lp-cta" onclick={signIn} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : 'Roblox-оор нэвтрэх'}</button>
 		<p class="lp-fine">Нууц үг шаардахгүй — Roblox-ийн албан ёсны нэвтрэлт.</p>
 		{#if signInError}<p class="lp-note is-error" role="alert">{signInError}</p>{/if}
@@ -64,40 +82,31 @@
 		</div>
 		{#if phoneError}<p class="lp-note is-error" role="alert">{phoneError}</p>{/if}
 	</form>
-{:else}
+{:else if checkout.fruit}
+	<p class="lp-note">Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. Оператор @{checkout.username} аккаунтад {checkout.fruit.title} жимсийг хүргэнэ.</p>
+{:else if checkout.accessState !== 'ready'}
 	<div class="lp-check" aria-live="polite">
-		{#if checkout.accessState === 'checking'}
-			<span class="lp-spinner" aria-hidden="true"></span> Таны аккаунтыг шалгаж байна…
-		{:else if checkout.accessState === 'error'}
+		{#if checkout.accessState === 'error'}
 			<img class="lp-check-art" src={ART.alert} alt="" />
 			Шалгаж чадсангүй. <button type="button" class="lp-link" onclick={() => checkout.checkAccess()}>Дахин шалгах</button>
-		{:else if checkout.access}
-			<span class="lp-ok" aria-hidden="true">✓</span>
-			@{checkout.username} ·
-			{checkout.access.group.unlocked
-				? 'Шууд цэнэглэлт нээлттэй'
-				: checkout.access.group.newUser
-					? 'Шинэ хэрэглэгч'
-					: checkout.access.group.member
-						? `Группийн гишүүн · ${checkout.access.group.daysRemaining} хоног үлдсэн`
-						: 'Группд нэгдээгүй'}
+		{:else}
+			<span class="lp-spinner" aria-hidden="true"></span> Таны аккаунтыг шалгаж байна…
 		{/if}
 	</div>
-
-	<div class="lp-methods" role="radiogroup" aria-label="Цэнэглэх арга" aria-busy={checkout.accessState === 'checking'}>
+{:else}
+	<div class="lp-methods" role="radiogroup" aria-label="Хүлээн авах арга">
 		{#each checkout.methods as m, index (m.id)}
+			{#if m.available}
 			{@const picked = checkout.method === m.id}
 			<button
 				type="button"
 				role="radio"
 				id={`method-${m.id}`}
 				aria-checked={picked}
-				aria-disabled={!m.available}
+				disabled={checkout.paymentOpening}
 				tabindex={picked || (!checkout.method && m.available) ? 0 : -1}
 				class="lp-method"
 				class:is-picked={picked}
-				class:is-off={checkout.accessState === 'ready' && !m.available}
-				class:is-wait={checkout.accessState !== 'ready'}
 				onclick={() => checkout.pick(m.id)}
 				onkeydown={(event) => onKey(event, index)}
 			>
@@ -106,8 +115,33 @@
 					<span class="lp-method-tag">{m.tag}</span>
 				</span>
 				<span class="lp-method-eta">{m.eta}</span>
-				<span class="lp-method-detail">{checkout.accessState === 'ready' && !m.available ? m.reason : m.detail}</span>
+				<span class="lp-method-detail">{m.detail}</span>
 			</button>
+			{/if}
 		{/each}
 	</div>
+	{#if checkout.method === 'robux_send' && !checkout.access?.send.friend}
+		<div class="lp-gate">
+			<p>Roblox дээр манай илгээгчийг найзаар нэмээд энд буцаж ирнэ үү.</p>
+			{#if checkout.access?.send.profileUrl}<a href={checkout.access.send.profileUrl} target="_blank" rel="noopener noreferrer">Найзаар нэмэх</a>{/if}
+			<button class="lp-cta" disabled={checkingFriend} onclick={checkFriend}>{checkingFriend ? 'Шалгаж байна…' : 'Найз болсон эсэхийг шалгах'}</button>
+			{#if friendError}<p class="lp-note is-error" role="alert">{friendError}</p>{/if}
+		</div>
+	{:else if checkout.method === 'gamepass' && (checkout.access?.pending.universeIds?.length || 0) > 1}
+		<label>Game Pass үүсгэх тоглоом
+			<select class="lp-input" bind:value={checkout.universeId}>
+				<option value="">Тоглоомоо сонгоно уу</option>
+				{#each checkout.access?.pending.universeIds || [] as id}<option value={id}>Тоглоом #{id}</option>{/each}
+			</select>
+		</label>
+	{/if}
+	{#if checkout.methods.some(m=>!m.available && m.id !== 'group')}
+		<details class="lp-self" open={!checkout.method}>
+			<summary>{checkout.method ? 'Бусад арга яагаад хаалттай вэ?' : 'Боломжтой арга олдсонгүй'}</summary>
+			{#each checkout.methods.filter(m=>!m.available && m.id !== 'group') as m}
+				<p><strong>{m.tag}</strong> · {m.reason}</p>
+			{/each}
+			<button type="button" class="lp-link" onclick={() => checkout.checkAccess()}>Дахин шалгах</button>
+		</details>
+	{/if}
 {/if}

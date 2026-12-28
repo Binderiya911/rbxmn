@@ -1,7 +1,7 @@
 // "Join our group" — asked only when the buyer presses «Төлөх».
 //
 // The server checks membership before it opens the payment page
-// (/orders/:id/bonum-invoice). A buyer who is not in our Roblox group gets a
+// (/orders/:id/checkout). A buyer who is not in our Roblox group gets a
 // `group_join_required` refusal, and this dialog: join on Roblox, come back,
 // continue. The server accepts the pending join request on the retry, so the
 // second press goes straight through to payment.

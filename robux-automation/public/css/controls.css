@@ -238,6 +238,7 @@
    blocks wide, and four green fills in a row would out-shout the single
    green button the page is built around — the chip only has to say which
    one is on, and an edge does that at a fraction of the volume. */
+.chip[aria-pressed="true"],
 .chip[aria-checked="true"] {
   color: var(--venom-text);
   background: var(--venom-soft);
@@ -256,6 +257,7 @@
   font-size: 0.7rem;
 }
 
+.chip[aria-pressed="true"] .chip-count,
 .chip[aria-checked="true"] .chip-count {
   background: rgba(0, 0, 0, 0.45);
   color: var(--venom-text);

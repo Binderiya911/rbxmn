@@ -85,7 +85,7 @@ export function applyGates() {
       <h3 class="h3">${escapeHtml(copy.title)}</h3>
       <p>${escapeHtml(copy.body)}</p>
       <button class="btn btn-primary" type="button" data-gate-action="phone">
-        Утсаа холбох →
+        Утсаа холбох
       </button>`;
   });
 }

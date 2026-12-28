@@ -30,6 +30,12 @@
 
     <nav class="lp-nav" aria-label="Хуудсууд">
       <a href="/#checkout">Robux цэнэглэх</a>
+      <a class="arcade-entry" href="/arcade">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M7 5h10q3 0 4 5l1 6q0 5-4 3l-3-3H9l-3 3q-4 2-4-3l1-6q1-5 4-5Z"/>
+          <path d="M6 11h4m-2-2v4m7-1h.2m2-2h.2"/>
+        </svg>Тоглоом <small lang="en">Coming soon</small>
+      </a>
       <a href="/giftcards">Бэлгийн карт</a>
       <a href="/promos">Урамшуулал</a>
     </nav>
@@ -153,7 +159,7 @@
                   <!-- Same names, order and timings as the landing page's
                        checkout (web/home/checkout/store.svelte.ts). -->
                   <button type="button" class="method-card" role="radio" aria-checked="false" data-method="group" hidden>
-                    <strong>Шууд цэнэглэлт</strong>
+                    <strong>VIP · Шууд цэнэглэлт</strong>
                     <small data-method-note>Группээр шууд орно</small>
                   </button>
                   <button type="button" class="method-card" role="radio" aria-checked="false" data-method="robux_send" hidden>
@@ -162,7 +168,7 @@
                   </button>
                   <button type="button" class="method-card" role="radio" aria-checked="false" data-method="gamepass" hidden>
                     <strong>Энгийн цэнэглэлт</strong>
-                    <small>Gamepass · 6–7 хоногийн дараа</small>
+                    <small>Pending Robux · ойролцоогоор 5 хоног</small>
                   </button>
                 </div>
               </div>
@@ -199,7 +205,7 @@
                 <div class="gamepass-setup" id="gamepass-setup" hidden>
                   <h3 class="h3">Тоглоомоо бэлдэх</h3>
                   <p class="muted">Robux хүлээн авахын тулд таны тоглоом <strong>Public</strong> бөгөөд насны үнэлгээ <strong id="gamepass-setup-age">16+</strong> байх ёстой.</p>
-                  <p class="muted">Creator Dashboard дээр тоглоомоо сонгоод <em>Manage Audience</em> → <em>Public</em> сонгоно. Энд буцаж ирэхэд автоматаар шалгана.</p>
+                  <p class="muted">Creator Dashboard дээр тоглоомоо сонгоод <em>Manage Audience</em> / <em>Public</em> сонгоно. Энд буцаж ирэхэд автоматаар шалгана.</p>
                   <ol class="setup-steps">
                     <li id="setup-step-public" data-done="false">
                       <span class="setup-mark" aria-hidden="true"></span>
@@ -234,7 +240,13 @@
                    cannot host a skeleton or a retry button. packages.js puts
                    the real control inside once there is something to choose. -->
               <div class="field">
-                <label id="order-package-label" for="order-package-select">Robux багц сонгох</label>
+                <label for="account-quantity">Robux хэмжээ</label>
+                <input id="account-quantity" type="text" inputmode="numeric" autocomplete="off" placeholder="100-аас эхлэн хүссэн хэмжээгээр" aria-describedby="account-quote">
+                <p id="account-quote" class="hint" aria-live="polite"></p>
+                <a class="btn btn-ghost" href="/?shop=fruit#checkout">Blox Fruits · Permanent Fruit</a>
+              </div>
+              <div class="field">
+                <span id="order-package-label">Эсвэл багц сонгох</span>
                 <div class="package-picker" id="order-package-picker"></div>
               </div>
 
@@ -270,12 +282,9 @@
                 <strong class="tabular" id="payment-reference">—</strong>
               </div>
 
-              <!-- Bonum hosted checkout (QPay, bank apps, card) — the only way
-                   to pay. Confirmed by Bonum's webhook; nothing to upload.
-                   Shown by order.js while the order still awaits payment; the
-                   unavailable note replaces it if Bonum is not switched on. -->
+              <!-- Payment is confirmed on the server. -->
               <div class="calc-card field-spaced online-pay" id="online-pay" hidden>
-                <p class="hint">QPay, банкны апп эсвэл картаар төлнө. Төлбөр автоматаар баталгаажна.</p>
+                <p class="hint">QPay QR код уншуулж эсвэл банкны апп-аар төлнө. Төлбөр автоматаар баталгаажна.</p>
                 <button type="button" class="btn btn-primary btn-lg full field-spaced" id="online-pay-btn">Төлөх</button>
                 <p id="online-pay-result" class="notice" role="status" aria-live="polite" hidden></p>
               </div>
@@ -297,7 +306,7 @@
                    contact-admin.js. -->
               <div class="calc-card field-spaced contact-admin" id="contact-admin" hidden>
                 <strong class="contact-admin-title">✓ Төлбөр амжилттай</strong>
-                <p class="hint">Захиалгын кодоо хуулаад манай Facebook хуудсанд илгээнэ үү. Админ шалгаад Robux-ыг тань шууд илгээнэ.</p>
+                <p class="hint">Захиалгын кодоо хуулаад манай Facebook хуудсанд илгээнэ үү. Оператор захиалгыг шалгаж хүргэнэ.</p>
                 <button type="button" class="btn btn-ghost full field-spaced" id="contact-admin-copy">Код хуулах</button>
                 <a class="btn btn-primary full field-spaced" id="contact-admin-link" href="#"
                    target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
@@ -375,7 +384,7 @@
                   <strong class="tabular" id="giftcard-payment-reference">—</strong>
                 </div>
                 <div class="calc-card field-spaced online-pay" id="giftcard-online-pay" hidden>
-                  <p class="hint">QPay, банкны апп эсвэл картаар төлнө. Код автоматаар идэвхжинэ.</p>
+                  <p class="hint">QPay QR код уншуулж эсвэл банкны апп-аар төлнө. Код автоматаар идэвхжинэ.</p>
                   <button type="button" class="btn btn-primary full field-spaced" id="giftcard-online-pay-btn">Төлөх</button>
                   <p id="giftcard-online-pay-result" class="notice" role="status" aria-live="polite" hidden></p>
                 </div>
@@ -502,6 +511,9 @@
       <a href="/refund">Буцаалт ба төлбөрийн нөхцөл</a>
     </nav>
     <nav id="footer-nav-workspace" aria-label="Миний хэсэг">
+      <a href="/arcade">Тоглоом · Удахгүй</a>
+      <a href="/arcade#shop">Онооны дэлгүүр</a>
+      <a href="/arcade#vendor">Борлуулагч</a>
       <a href="#buy" data-tab-link="buy">Robux авах</a>
       <a href="#orders" data-tab-link="orders">Захиалгууд</a>
       <a href="#gift" data-tab-link="gift">Бэлгийн карт</a>
@@ -527,6 +539,8 @@
       <p class="detail-note" id="order-detail-note" hidden></p>
       <dl class="detail-list" id="order-detail-list"></dl>
       <div class="detail-actions">
+        <a class="btn btn-primary" id="order-detail-facebook" target="_blank" rel="noopener noreferrer" hidden>Facebook хуудас руу очих</a>
+        <button class="btn btn-ghost" type="button" id="order-detail-refund" hidden>Буцаалт хүсэх</button>
         <button class="btn btn-primary" type="button" id="order-detail-action" hidden></button>
         <button class="btn btn-ghost" type="button" id="order-detail-close">Хаах</button>
       </div>
@@ -541,7 +555,7 @@
       <p class="hint field-spaced">Төлбөр төлөхийн өмнө манай Roblox группд нэгдэх шаардлагатай. «Группд нэгдэх» дараад Roblox дээр <strong>Join</strong> дарна уу, дараа нь энд буцаж ирээд «Нэгдсэн, үргэлжлүүлэх» дарна.</p>
       <p class="notice" id="group-join-result" role="status" aria-live="polite" hidden></p>
       <div class="detail-actions">
-        <a class="btn btn-primary" id="join-dialog-link" href="#" target="_blank" rel="noopener noreferrer">Группд нэгдэх ↗</a>
+        <a class="btn btn-primary" id="join-dialog-link" href="#" target="_blank" rel="noopener noreferrer">Группд нэгдэх</a>
         <button class="btn btn-ghost" type="button" id="group-join-continue">Нэгдсэн, үргэлжлүүлэх</button>
         <button class="btn btn-ghost" type="button" id="group-join-close">Хаах</button>
       </div>

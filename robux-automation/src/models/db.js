@@ -61,14 +61,35 @@ if (schemaOnBoot) {
 // A name defined by two repositories would silently shadow one of them, and
 // the loser would be whichever happened to be listed second. Cheap to check
 // at boot, and it turns a subtle wrong-query bug into a startup crash.
-const dbHelpers = {};
-repositories.forEach((createRepository) => {
-  Object.entries(createRepository(db)).forEach(([name, helper]) => {
-    if (Object.prototype.hasOwnProperty.call(dbHelpers, name)) {
-      throw new Error(`Duplicate db helper "${name}" — two repositories define it.`);
+function helpersFor(connection) {
+  const helpers = {};
+  for (const factory of repositories) {
+    for (const [name, helper] of Object.entries(factory(connection))) {
+      if (Object.hasOwn(helpers, name)) throw new Error(`Duplicate db helper "${name}"`);
+      helpers[name] = helper;
     }
-    dbHelpers[name] = helper;
-  });
-});
+  }
+  return helpers;
+}
+
+const dbHelpers = helpersFor(db);
+// A failed delivery callback must roll back its claim so Wire can retry.
+dbHelpers.withPaymentTransaction = async (work) => {
+  const { createAdapter } = require('./pg-adapter');
+  const run = client => work(helpersFor(createAdapter(client)));
+  if (driver === 'pglite') return db.client.transaction(run);
+  const client = await db.client.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
 
 module.exports = { db, dbHelpers, applySchema, driver };

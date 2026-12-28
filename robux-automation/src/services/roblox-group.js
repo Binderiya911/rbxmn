@@ -292,7 +292,7 @@ class RobloxGroup {
       const wrongCode = (body?.errors || []).some((e) => e?.code === 10);
       throw Object.assign(
         new Error(wrongCode
-          ? 'Bot-ийн 2FA код таарсангүй: хадгалсан authenticator секрет bot аккаунтын одоогийн authenticator-тай таарахгүй байна. Admin → Групп хэсэгт зөв секретийг оруулна уу.'
+          ? 'Bot-ийн 2FA код таарсангүй: хадгалсан authenticator секрет bot аккаунтын одоогийн authenticator-тай таарахгүй байна. Admin / Групп хэсэгт зөв секретийг оруулна уу.'
           : 'Bot-ийн 2FA баталгаажуулалт амжилтгүй боллоо.'),
         {
           code: 'TWO_STEP_FAILED',
@@ -711,7 +711,7 @@ class RobloxGroup {
       // anything was charged.
       if (status === 401) {
         throw Object.assign(
-          new Error('Bot аккаунтын Roblox нэвтрэлт (.ROBLOSECURITY) хүчингүй байна. Admin → Групп хэсэгт bot-ын cookie-г шинэчилнэ үү.'),
+          new Error('Bot аккаунтын Roblox нэвтрэлт (.ROBLOSECURITY) хүчингүй байна. Admin / Групп хэсэгт bot-ын cookie-г шинэчилнэ үү.'),
           { code: 'BOT_COOKIE_INVALID', preflight: true }
         );
       }

@@ -23,6 +23,7 @@ import { selectTab } from './tabs.js';
 // Everything the page can only fetch once a session exists.
 export function revealAuthenticated(username, universeIds = [], { land = true } = {}) {
   state.isAuthenticated = true;
+  state.recipientId = null;
   state.username = username || '';
   // loadFulfillmentRoute re-states this from the server along with whether a
   // choice is even needed; this is just the earliest we know.

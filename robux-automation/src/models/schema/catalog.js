@@ -4,10 +4,7 @@
 const { run } = require('./helpers');
 
 module.exports = function applyCatalogSchema(db) {
-  // Customers can only buy or gift these exact amounts, never a free-typed
-  // quantity — which is what makes every order's price a lookup rather than
-  // something the client can propose. price_mnt is the admin-set price;
-  // discount_percent is a manually-toggled markdown applied on top of it.
+  // Admin packages coexist with exact-quantity top-ups and fruit orders.
   run(db, 'packages table', `CREATE TABLE IF NOT EXISTS packages (
     id SERIAL PRIMARY KEY,
     robux_amount INTEGER NOT NULL,

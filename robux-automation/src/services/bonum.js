@@ -27,34 +27,7 @@ const INVOICE_TTL_SECONDS = 30 * 60;
 const CHECKSUM_HEADER = 'x-checksum-v2';
 
 // ---------------------------------------------------------------------------
-// Test mode (BONUM_MOCK=1)
-// ---------------------------------------------------------------------------
-//
-// Until Bonum issues real credentials there is nothing to pay into, so the
-// checkout cannot be exercised end to end. BONUM_MOCK=1 stands in for Bonum:
-// createInvoice() returns a link to our own fake checkout page
-// (/payments/bonum/mock-checkout), whose "pay" button builds the exact webhook
-// Bonum would send, signs it, and runs it through the real webhook handler.
-// Everything after the signature check — matching the reference, the amount
-// rules, the idempotency claim, approving the order, delivery — is the code
-// production will run.
-//
-// Real credentials always win: once BONUM_APP_SECRET, BONUM_TERMINAL_ID and
-// BONUM_CHECKSUM_KEY are all set, BONUM_MOCK is ignored.
-//
-// The mock signing key is derived from SESSION_SECRET, which never leaves the
-// server, so nobody outside can sign a mock webhook either. Every serverless
-// instance derives the same key, so a checkout page served by one instance can
-// be paid on another.
-const MOCK_TERMINAL_ID = 'MOCK-TERMINAL';
-const MOCK_KEY = crypto
-  .createHmac('sha256', process.env.SESSION_SECRET || crypto.randomBytes(32))
-  .update('bonum-mock-checksum-v1')
-  .digest('hex');
-
-// Trimmed for the same reason as BONUM_MOCK: a key pasted or piped with a
-// trailing newline would otherwise never match Bonum's signatures.
-function realConfig() {
+function config() {
   return {
     appSecret: String(process.env.BONUM_APP_SECRET || '').trim(),
     terminalId: String(process.env.BONUM_TERMINAL_ID || '').trim(),
@@ -63,64 +36,15 @@ function realConfig() {
 }
 
 function hasRealCredentials() {
-  const { appSecret, terminalId, checksumKey } = realConfig();
+  const { appSecret, terminalId, checksumKey } = config();
   return Boolean(appSecret && terminalId && checksumKey);
-}
-
-// Trimmed and lenient: a value piped in from PowerShell arrives as "1\r",
-// and an exact === '1' silently left test mode off.
-function isMock() {
-  const flag = String(process.env.BONUM_MOCK || '').trim().toLowerCase();
-  return ['1', 'true', 'yes', 'on'].includes(flag) && !hasRealCredentials();
-}
-
-function config() {
-  if (isMock()) return { appSecret: '', terminalId: MOCK_TERMINAL_ID, checksumKey: MOCK_KEY };
-  return realConfig();
 }
 
 // All three are required. Without the checksum key we could create invoices
 // but never safely believe the webhook that says they were paid — and an
 // invoice nobody can confirm is worse than offering no button at all.
 function isConfigured() {
-  return hasRealCredentials() || isMock();
-}
-
-// The fake checkout link carries the invoice in its query string. Signed so a
-// buyer cannot edit the amount on the way to the "pay" button.
-function mockInvoiceSignature(transactionId, amountMnt) {
-  return crypto.createHmac('sha256', MOCK_KEY).update(`invoice|${transactionId}|${amountMnt}`).digest('hex');
-}
-
-function verifyMockInvoice(transactionId, amountMnt, signature) {
-  const expected = mockInvoiceSignature(String(transactionId), String(amountMnt));
-  const given = String(signature || '');
-  return given.length === expected.length
-    && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given));
-}
-
-/**
- * The webhook Bonum would send for a paid invoice, signed with the mock key.
- * Only usable in mock mode: verifyChecksum checks against the real key
- * otherwise, which this never has.
- */
-function buildMockPaidWebhook({ transactionId, amountMnt }) {
-  const raw = Buffer.from(JSON.stringify({
-    type: 'PAYMENT',
-    status: 'SUCCESS',
-    message: 'mock payment',
-    body: {
-      amount: Number(amountMnt),
-      currency: 'MNT',
-      terminalId: MOCK_TERMINAL_ID,
-      invoiceId: `mock-${crypto.randomBytes(8).toString('hex')}`,
-      paymentVendor: 'MOCK',
-      status: 'PAID',
-      transactionId
-    }
-  }));
-  const signature = crypto.createHmac('sha256', MOCK_KEY).update(raw).digest('hex');
-  return { raw, signature };
+  return hasRealCredentials();
 }
 
 function notConfigured() {
@@ -209,46 +133,10 @@ function referenceFromTransactionId(transactionId) {
  *   amountMnt   — the amount from OUR database, never from the client
  *   returnUrl   — where Bonum sends the browser after checkout
  */
-// Where the test checkout may send the browser back to. The real Bonum is
-// handed a full URL; the mock only ever redirects to one of these, so a
-// crafted ?back= can never make it an open redirect. The first is the front
-// door's checkout (Robux orders), the second the Orders tab (gift cards, and
-// the fallback).
-const MOCK_RETURN_PATHS = ['/#checkout', '/app#orders'];
-
-function mockReturnPath(value) {
-  return MOCK_RETURN_PATHS.includes(value) ? value : MOCK_RETURN_PATHS[1];
-}
-
-function returnPathOf(returnUrl) {
-  try {
-    const url = new URL(String(returnUrl || ''), 'http://local');
-    return mockReturnPath(`${url.pathname}${url.hash}`);
-  } catch {
-    return MOCK_RETURN_PATHS[1];
-  }
-}
-
 async function createInvoice({ reference, amountMnt, returnUrl }) {
   if (!isConfigured()) throw notConfigured();
 
   const transactionId = buildTransactionId(reference);
-
-  if (isMock()) {
-    const amount = Math.round(Number(amountMnt));
-    const query = new URLSearchParams({
-      tx: transactionId,
-      amount: String(amount),
-      sig: mockInvoiceSignature(transactionId, String(amount)),
-      back: returnPathOf(returnUrl)
-    });
-    return {
-      invoiceId: `mock-invoice-${transactionId}`,
-      // Same-origin path: the fake checkout is served by this app.
-      followUpLink: `/payments/bonum/mock-checkout?${query}`,
-      transactionId
-    };
-  }
 
   const response = await authorized((token) => axios.post(
     `${BASE_URL}/bonum-gateway/ecommerce/invoices`,
@@ -342,12 +230,7 @@ function parseWebhook(payload) {
 module.exports = {
   CHECKSUM_HEADER,
   isConfigured,
-  isMock,
-  verifyMockInvoice,
-  buildMockPaidWebhook,
   createInvoice,
-  MOCK_RETURN_PATHS,
-  mockReturnPath,
   verifyChecksum,
   parseWebhook,
   buildTransactionId,

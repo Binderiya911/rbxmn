@@ -102,7 +102,8 @@ module.exports = {
         success: true,
         orders: orders.map((order) => ({
           ...order,
-          purchaseUrl: ['group', 'manual', 'robux_send'].includes(order.delivery_method)
+          purchaseUrl: order.status !== ORDER_STATUS.FULFILLMENT_PENDING ||
+            ['group', 'manual', 'robux_send', 'fruit'].includes(order.delivery_method)
             ? null
             : purchaseUrlFor(rootPlaceIds.get(String(order.universe_id)), order.roblox_gamepass_id)
         }))
@@ -175,6 +176,7 @@ module.exports = {
       to: dateParam(req.query.to),
       search: searchParam(req.query.search)
     };
+    if (['fruit', 'robux'].includes(req.query.product)) filters.product = req.query.product;
     const limit = pageParam(req.query.limit, PAGE_SIZE, MAX_PAGE) || PAGE_SIZE;
     const offset = pageParam(req.query.offset, 0, Number.MAX_SAFE_INTEGER);
 
@@ -197,6 +199,7 @@ module.exports = {
         filters,
         totals: {
           orders: Number(totals?.orders || 0),
+          fruits: Number(totals?.fruits || 0),
           robux: Number(totals?.robux || 0),
           mnt: Number(totals?.mnt || 0)
         },
@@ -207,6 +210,7 @@ module.exports = {
           robloxId: String(row.roblox_id),
           paymentReference: row.payment_reference,
           deliveryMethod: row.delivery_method,
+          productName: row.delivery_method === 'fruit' ? row.name : undefined,
           robux: Number(row.robux),
           mnt: Number(row.mnt),
           completedAt: row.completed_at
@@ -241,7 +245,7 @@ module.exports = {
       }
       // Robux Send is completed by hand until the send is automated: the
       // admin sends from the bot, then confirms here.
-      if (order.delivery_method === 'manual' || order.delivery_method === 'robux_send') {
+      if (['fruit', 'manual', 'robux_send'].includes(order.delivery_method)) {
         return this.completeManualOrder(req, res, order);
       }
 
@@ -279,23 +283,16 @@ module.exports = {
         try {
           purchase = await this.purchaseGamePassForOrder(order);
         } catch (purchaseError) {
-          await orders.releaseFulfillmentClaim(this.dbHelpers, orderId, purchaseError.message);
-          console.error(
-            'Game pass purchase failed:',
-            purchaseError.response?.data || purchaseError.message,
-            purchaseError.purchaseResult ? JSON.stringify(purchaseError.purchaseResult).slice(0, 500) : ''
-          );
-          // Roblox refusing the automatic purchase (it now ties sensitive
-          // actions to the browser the bot's login came from) leaves a manual
-          // path that always works: buy it as the bot in that browser, then
-          // press deliver again — ownership is verified and the order closes
-          // without a second charge.
-          const manualHint = purchaseError.code === 'PURCHASE_REFUSED'
-            ? ' Гараар: захиалгын #Game Pass ↗ холбоосыг bot аккаунтаар нэвтэрсэн хөтчөөр нээж, Store табаас худалдаж аваад «Хүргэх»-ийг дахин дарна уу.'
-            : '';
-          return res.status(purchaseError.preflight ? 409 : 502).json({
+          // A timeout may mean Roblox accepted the purchase. Keep the lock
+          // until an operator checks history, including before any refund.
+          if (purchaseError.preflight) {
+            await orders.releaseFulfillmentClaim(this.dbHelpers, orderId, purchaseError.message);
+            return res.status(409).json({ success: false, error: purchaseError.message });
+          }
+          await orders.recordFulfillmentError(this.dbHelpers, orderId, purchaseError.message);
+          return res.status(502).json({
             success: false,
-            error: purchaseError.message + manualHint
+            error: 'Худалдан авалтын үр дүн тодорхойгүй. Дахин худалдан авах, төлбөр буцаахаас өмнө Roblox гүйлгээг шалгаж, гацсан захиалгыг шийдвэрлэнэ үү.'
           });
         }
 
@@ -303,14 +300,18 @@ module.exports = {
         // the charge is a claim about a payment; the inventory is the delivery.
         // Closing the order on the first without the second would mark Robux
         // delivered on the strength of a promise.
-        verification = await this.verifyBotOwnsPass(order);
-        if (!verification.owned) {
-          await orders.releaseFulfillmentClaim(
-            this.dbHelpers, orderId, 'Purchase succeeded but the pass is not in the inventory.'
+        try {
+          verification = await this.verifyBotOwnsPass(order);
+        } catch {
+          verification = null;
+        }
+        if (!verification?.owned) {
+          await orders.recordFulfillmentError(
+            this.dbHelpers, orderId, 'Purchase accepted but pass ownership is unconfirmed.'
           );
           return res.status(502).json({
             success: false,
-            error: 'Худалдан авалт амжилттай гэж хариулсан ч Roblox inventory дээр харагдахгүй байна. Түр хүлээгээд дахин шалгана уу.'
+            error: 'Худалдан авалт амжилттай гэж хариулсан ч Roblox inventory баталгаажаагүй байна. Гүйлгээг шалгаж гацсан захиалгыг шийдвэрлэнэ үү.'
           });
         }
       }
@@ -404,7 +405,7 @@ module.exports = {
     } catch (error) {
       if (error.response?.status === 401) {
         throw Object.assign(
-          new Error('Bot аккаунтын Roblox нэвтрэлт (cookie) хүчингүй болсон байна. Admin → Групп → Bot хэсэгт шинэ cookie оруулна уу.'),
+          new Error('Bot аккаунтын Roblox нэвтрэлт (cookie) хүчингүй болсон байна. Admin / Групп / Bot хэсэгт шинэ cookie оруулна уу.'),
           { preflight: true }
         );
       }
@@ -503,6 +504,9 @@ module.exports = {
         }
       }
 
+      if (order?.delivery_method === 'fruit') {
+        return res.json({success:true, message: order.name + ' · Facebook-ээр захиалгын кодыг тулгаж, жимсийг хүргэнэ үү.'});
+      }
       if (order?.delivery_method === 'manual') {
         return res.json({
           success: true,
@@ -770,6 +774,7 @@ module.exports = {
       entityId: order.id,
       details: {
         route: order.delivery_method,
+        product: order.delivery_method === 'fruit' ? order.name : undefined,
         deliveredRobux: order.delivered_robux || order.price,
         paymentReference: order.payment_reference,
         verifiedVia: 'admin_confirmation'

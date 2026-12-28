@@ -23,6 +23,7 @@ const MIGRATIONS = [
   require('./gift-cards'),
   require('./referrals'),
   require('./identity'),    // phone links and group-membership clocks
+  require('./rewards'),
   require('./audit')
 ];
 

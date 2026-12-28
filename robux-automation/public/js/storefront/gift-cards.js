@@ -104,7 +104,7 @@ export function initGiftCards() {
   amountInput.addEventListener('input', refreshGiftQuote);
 
   initOnlinePayButton('giftcard-', () => (
-    currentGiftCardId ? `/gift-cards/${currentGiftCardId}/bonum-invoice` : null
+    currentGiftCardId ? `/gift-cards/${currentGiftCardId}/checkout` : null
   ));
 
   // Leaves the card that was just bought in the history and gives the form

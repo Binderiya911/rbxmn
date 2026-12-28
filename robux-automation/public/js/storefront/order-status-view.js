@@ -32,7 +32,7 @@ export const ORDER_STATUS_VIEW = {
   },
   payment_approved: {
     label: 'Төлбөр баталгаажсан', badge: 'badge-active', tone: 'active', step: 4,
-    note: 'Админ таны төлбөрийг баталгаажууллаа. Хүргэлтэд бэлтгэж байна.'
+    note: 'Төлбөр баталгаажлаа. Хүргэлтэд бэлтгэж байна.'
   },
   payment_rejected: {
     label: 'Төлбөр татгалзсан', badge: 'badge-danger', tone: 'danger', step: 2,
@@ -45,6 +45,18 @@ export const ORDER_STATUS_VIEW = {
   fulfillment_processing: {
     label: 'Хүргэлт явагдаж байна', badge: 'badge-active', tone: 'active', step: 4,
     note: 'Robux хүргэх үйлдэл явагдаж байна.'
+  },
+  refund_requested: {
+    label: 'Буцаалтын хүсэлт хүлээн авсан', badge: 'badge-pending', tone: 'pending', step: 4,
+    note: 'Хүргэлтийг түр зогсоолоо. Оператор гүйлгээг шалгана. Game Pass аль хэдийн зарагдсан бол төлбөр буцаахгүй.'
+  },
+  refund_processing: {
+    label: 'Буцаалт хийгдэж байна', badge: 'badge-active', tone: 'active', step: 4,
+    note: 'Буцаалтыг зөвшөөрсөн. Төлбөрийг анх төлсөн хэрэгсэл рүү буцааж байна.'
+  },
+  refunded: {
+    label: 'Төлбөр буцаасан', badge: 'badge-ok', tone: 'ok', step: 5, terminal: true,
+    note: 'Төлбөрийг анх төлсөн хэрэгсэл рүү буцаалаа. Банкны хуулгаа шалгана уу.'
   },
   completed: {
     label: 'Дууссан', badge: 'badge-ok', tone: 'ok', step: 5, terminal: true,
@@ -63,8 +75,47 @@ const UNKNOWN_VIEW = {
   label: 'Хуучин захиалга', badge: '', tone: '', step: 5, terminal: true
 };
 
-export function statusView(status) {
-  return ORDER_STATUS_VIEW[status] || UNKNOWN_VIEW;
+// Fulfillment pending is our queue. Only a completed pass sale starts Roblox's hold.
+export function canRequestRefund(status, method, reference) {
+  return method === 'gamepass' && /^RBX-/.test(reference || '') &&
+    ['payment_approved','fulfillment_pending'].includes(status);
+}
+
+export function statusView(status, method, completedAt, requestedAt) {
+  const view = ORDER_STATUS_VIEW[status] || UNKNOWN_VIEW;
+  if (method === 'fruit') {
+    if (status === 'completed') return {...view, label:'Жимс хүргэгдсэн', note:'Оператор таны Permanent Fruit захиалгыг хүргэлээ.'};
+    if (['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
+      return {...view, label:'Жимсний хүргэлт хүлээгдэж байна', note:'Төлбөр баталгаажлаа. Захиалгын ID-гаа Facebook хуудсанд нэг удаа илгээнэ үү.'};
+  }
+  if (method === 'robux_send' && ['refund_requested','refund_processing'].includes(status)) {
+    const due = Date.parse(requestedAt) + 86400000;
+    const deadline = Number.isFinite(due) ? new Intl.DateTimeFormat('sv-SE', {
+      year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit', timeZone:'Asia/Ulaanbaatar'
+    }).format(due) : '';
+    return {...view, note: 'Аккаунтын асуудлаас болж Robux Send-ээр хүргэх боломжгүй болсныг баталгаажуулсан. Төлбөрийг 24 цагийн дотор буцаана.' +
+      (deadline ? ' Хугацаа — ' + deadline + ' (УБ).' : '')};
+  }
+  if (method === 'group' && status === 'completed')
+    return {...view, note:'VIP цэнэглэлт амжилттай хүрсэн тул төлбөр буцаахгүй.'};
+  if (method !== 'gamepass') return view;
+  if (status === 'fulfillment_processing') return {...view, note:
+    'Оператор хүргэлтийг эхлүүлсэн. Гүйлгээний хариу гартал түр хүлээнэ үү.'};
+  if (status === 'completed') {
+    const estimated = completedAt ? Date.parse(completedAt) + 5 * 86400000 : NaN;
+    const date = Number.isFinite(estimated)
+      ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit' }).format(estimated)
+      : '';
+    return { ...view, label: 'Game Pass зарагдсан', note:
+      'Robux эхлээд Pending хэсэгт орно. Хүлээлгийн хугацаа ойролцоогоор 5 хоног. ' +
+      (date ? 'Ашиглах боломжтой болох тооцоолсон өдөр — ' + date + '. ' : '') +
+      'Roblox / My Transactions хэсгээс үлдэгдлээ шалгаарай. Game Pass зарагдсан тул төлбөр буцаахгүй.' };
+  }
+  if (['payment_approved','fulfillment_pending'].includes(status)) {
+    return { ...view, label: 'Game Pass худалдан авахыг хүлээж байна',
+      note: 'Төлбөр баталгаажлаа. Game Pass зарагдсаны дараа Roblox дээр 5 орчим хоног хүлээнэ.' };
+  }
+  return view;
 }
 
 // The gift card's own three states, in the same four fields, because gift
