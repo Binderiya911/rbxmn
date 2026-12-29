@@ -72,7 +72,7 @@ module.exports = function registerGuestRoutes(app, { gamepassController }, { dbH
 
   // The automatic delivery they were promised is not certain any more, and
   // they chose an admin instead. Only before paying, and only on their word.
-  app.post('/guest/orders/:id/operator', writeLimiter, noStore, signedOutOnly, async (req, res) => {
+  app.post('/guest/orders/:id/operator', writeLimiter, noStore, async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1 || req.body?.confirmed !== true) return refuse(res, 400, 'Үйлдлээ баталгаажуулна уу.');
     if (!contactUrl()) return refuse(res, 503, MESSENGER_NOT_CONFIGURED_MESSAGE);

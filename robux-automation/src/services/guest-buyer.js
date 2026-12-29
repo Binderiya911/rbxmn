@@ -48,7 +48,7 @@ async function ownerKey(dbHelpers, req) {
  */
 async function buyerOf(dbHelpers, req, order) {
   const { userId, username } = req.session || {};
-  if (userId) return order.user_id === userId ? { guest: false, recipientId: String(userId), username } : null;
+  if (userId && order.user_id === userId) return { guest: false, recipientId: String(userId), username };
   const key = await ownerKey(dbHelpers, req);
   if (!key) return null;
   const row = await promisify(dbHelpers.getUserById)(order.user_id);

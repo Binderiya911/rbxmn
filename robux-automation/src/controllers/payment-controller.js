@@ -197,8 +197,7 @@ class PaymentController {
       if (!buyer) {
         return res.status(403).json({ success: false, error: 'Энэ захиалга танийх биш байна.' });
       }
-      // A signed-in buyer's was compared in routes/orders.js already.
-      if (buyer.guest && String(req.body?.recipientId) !== buyer.recipientId) {
+      if (String(req.body?.recipientId) !== buyer.recipientId) {
         return res.status(409).json({ success: false, reason: 'account_changed',
           error: 'Хүлээн авах аккаунт өөрчлөгдсөн байна. Хуудсаа шинэчлээд дахин шалгана уу.' });
       }

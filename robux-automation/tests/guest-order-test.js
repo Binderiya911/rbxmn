@@ -183,6 +183,18 @@ async function run() {
     assert.equal((await tabs('/guest/orders', { recipientId: '999000001', robuxAmount: 100 })).orderId, both[0].orderId);
     assert.notEqual((await tabs('/guest/orders', { recipientId: '999000001', robuxAmount: 500 })).orderId, both[0].orderId);
 
+    // A session from before orders had an owner key brings its order along,
+    // and nobody else can claim that guest afterwards.
+    const guests = require('../src/services/guest-buyer');
+    const [{ id: early }] = await sql("INSERT INTO users(username,guest_username,guest_roblox_id) VALUES('Early#1','Early',4242) RETURNING id");
+    const [{ id: earlyOrder }] = await sql(`INSERT INTO game_passes(user_id,name,price,status,amount_mnt,payment_reference,delivery_method)
+      VALUES($1,'Test',100,'fulfillment_pending',3000,'RBX-EARLY1','manual') RETURNING id`, [early]);
+    const before = { sessionID: 'one', session: { guest: { id: early } } };
+    const thief = { sessionID: 'two', session: { guest: { id: early } } };
+    assert.equal((await guests.buyerOf(dbHelpers, before, { id: earlyOrder, user_id: early })).recipientId, '4242');
+    assert.equal(await guests.buyerOf(dbHelpers, thief, { id: earlyOrder, user_id: early }), null);
+    assert.equal(before.session.guest, undefined);
+
     // The price they were shown is the price they pay, or they are asked again.
     const priced = browser();
     await priced('/guest/recipient', { username: 'DevTester' });
