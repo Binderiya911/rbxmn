@@ -1,6 +1,8 @@
 <!-- "Pay now, an admin sets it up": offered when the bot cannot see the buyer's
      game pass, or when they cannot finish the game steps themselves. -->
 <script lang="ts">
+	import { ADMIN_REPLY } from '../../public/js/storefront/order-status-view.js';
+
 	let { open, reason = null, choose, close }: {
 		open: boolean;
 		/** Why the pass could not be made or bought, when we have tried. */
@@ -45,7 +47,7 @@
 		<li>Захиалгын кодоо манай Facebook хуудсанд илгээнэ.</li>
 		<li>Админ тоглоом, Game Pass-ийг тань тохируулна.</li>
 	</ol>
-	<p class="wait">Дарааллаас хамаарч админ хариу өгөхөд хэдэн цаг болно.</p>
+	<p class="wait"><span aria-hidden="true">⚠️</span> {ADMIN_REPLY}</p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<button type="button" class="main" onclick={go} disabled={busy}>{busy ? 'Түр хүлээнэ үү…' : 'Тийм, одоо төлөх'}</button>
 	<button type="button" class="back" onclick={close} disabled={busy}>Буцах</button>

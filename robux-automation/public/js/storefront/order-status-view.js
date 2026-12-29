@@ -1,3 +1,6 @@
+/** How long an admin takes to answer. Said wherever their help is offered. */
+export const ADMIN_REPLY = 'Админ 5–6 цагийн дотор хариу өгнө.';
+
 // One vocabulary for what an order's status *looks* like.
 //
 // Mirrors src/services/order-status.js. It used to live inside order.js,
@@ -115,7 +118,7 @@ export function statusView(status, method, completedAt, requestedAt) {
       (deadline ? ' Хугацаа — ' + deadline + ' (УБ).' : '')};
   }
   if (method === 'manual' && ['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
-    return {...view, label:'Админы тохируулгыг хүлээж байна', note:'Төлбөр баталгаажлаа. Захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. Дарааллаас хамаарч хариу өгөхөд хэдэн цаг болно.'};
+    return {...view, label:'Админы тохируулгыг хүлээж байна', note:'Төлбөр баталгаажлаа. Захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. ' + ADMIN_REPLY};
   if (method === 'group' && status === 'completed')
     return {...view, note:'VIP цэнэглэлт амжилттай хүрсэн тул төлбөр буцаахгүй.'};
   if (method !== 'gamepass') return view;

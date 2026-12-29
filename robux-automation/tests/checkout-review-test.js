@@ -54,6 +54,8 @@ async function test() {
       assert.match(payNotice('gamepass',known).text,/5 хоногийн дараа/);
     }
     for (const method of ['group','robux_send','fruit']) assert.doesNotMatch(payNotice(method,true).text,/5 хоног/);
+    assert.match(payNotice('manual').text,/5–6 цагийн дотор/);
+    assert.match(statusView('payment_approved','manual').note,/5–6 цагийн дотор/);
     console.log('Coming soon, recipient, checkout confirmation and pending date passed');
   } finally {
     server.close();

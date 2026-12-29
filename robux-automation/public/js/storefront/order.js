@@ -244,6 +244,15 @@ export function initOrder() {
     $('create-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
+  $('gamepass-ask-admin').addEventListener('click', () => {
+    if (!state.selectedOrderPackageId && !state.customRobux) {
+      showResult($('create-result'), 'Эхлээд хүссэн хэмжээгээ оруулах эсвэл багц сонгоно уу.', true);
+      $('account-quantity').focus();
+      return;
+    }
+    openGameGuide({ admin: true, payAdmin });
+  });
+
   $('create-order-btn').addEventListener('click', async () => {
     const button = $('create-order-btn');
 

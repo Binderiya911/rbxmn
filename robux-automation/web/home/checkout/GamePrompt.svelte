@@ -20,7 +20,7 @@
 	universeId={checkout.universeId}
 	choose={() => checkout.signIn(true)}
 	proceed={(universeId) => { checkout.useGame(universeId); pay(); }}
-	askAdmin={checkout.contactUrl ? () => (checkout.gamePrompt = { kind: 'admin', reason: null }) : undefined}
+	askAdmin={checkout.contactUrl ? () => checkout.askAdmin() : undefined}
 	close={() => close(steps)}
 />
 <AdminSetup

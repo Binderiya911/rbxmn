@@ -209,6 +209,7 @@ export function updateCreateButtonState() {
     && state.gamepassDisabled;
   notice.hidden = !universeBlocked;
   if (universeBlocked) notice.textContent = blocked;
+  $('gamepass-admin-help').hidden = Boolean(universeBlocked);
   $('gamepass-need-game').hidden = state.method !== 'gamepass' || state.gamepassDisabled
     || state.authorizedUniverseIds.length > 0;
 }
