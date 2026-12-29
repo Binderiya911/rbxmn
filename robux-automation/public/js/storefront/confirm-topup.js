@@ -1,5 +1,6 @@
 import { formatMnt, formatNumber } from '../common/format.js';
 import { signInHere } from './oauth.js';
+import { ADMIN_REPLY } from './order-status-view.js';
 
 // What the buyer has to know at the moment of paying: when the Robux arrive.
 // `firstTopup` is undefined when we could not tell, and is then not claimed.
@@ -17,7 +18,7 @@ export function payNotice(method, firstTopup) {
   };
   if (method === 'manual') return {
     title: 'Админ тохируулж өгнө',
-    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ тоглоом, Game Pass-ийг тань тохируулна. Дарааллаас хамаарч хариу өгөхөд хэдэн цаг болно.'
+    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ тоглоом, Game Pass-ийг тань тохируулна. ' + ADMIN_REPLY
   };
   if (method === 'fruit') return {
     title: 'Оператор хүргэнэ',
@@ -93,7 +94,7 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
     : pending
     ? 'Хүргэлт эхлэхээс өмнө буцаалт хүсэж болно. Game Pass зарагдаж Robux Pending хэсэгт орсны дараа төлбөр буцаахгүй. Дахин төлөх шаардлагагүй.'
     : vip ? 'Төлбөр баталгаажмагц группээр автоматаар цэнэглэнэ. Амжилттай хүрсэн бол төлбөр буцаахгүй.'
-    : method === 'manual' ? 'Захиалгын кодоо манай Facebook хуудсанд илгээмэгц админ тоглоом, Game Pass-ийг тань тохируулж, Robux-ыг хүргэнэ. Хариу өгөхөд хэдэн цаг болж магадгүй.'
+    : method === 'manual' ? 'Захиалгын кодоо манай Facebook хуудсанд илгээмэгц админ тоглоом, Game Pass-ийг тань тохируулж, Robux-ыг хүргэнэ. ' + ADMIN_REPLY
     : method === 'robux_send' ? 'Захиалгын кодоо админд илгээнэ үү. Аккаунтын асуудлаас болж Robux Send хүргэх боломжгүйг баталгаажуулснаас хойш 24 цагийн дотор төлбөрийг буцаана.'
     : '5 хоногийн хүлээлт зөвхөн Game Pass-д хамаарна. Та админаар цэнэглүүлэхээр сонгосон. Төлбөр баталгаажсаны дараа захиалгын кодоо админд илгээнэ.';
   find('.review-recipient strong').textContent = '@' + username;

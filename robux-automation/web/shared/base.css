@@ -185,3 +185,40 @@ body.lp :focus-visible { outline-color: var(--lp-blue); }
 
   .lp-top { justify-content: space-between; }
 }
+
+/* ---------- "an admin can do it for you" (AdminHelp.svelte, app.html) ---------- */
+
+.admin-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  padding: 0.7rem 0.75rem;
+  border: 1.5px solid var(--lp-orange);
+  border-radius: 14px;
+  background: var(--lp-orange-soft);
+  color: #7a3f08;
+}
+
+.admin-help[hidden] { display: none; }
+.admin-help p { flex: 1 1 11rem; display: grid; gap: 0.2rem; margin: 0; color: inherit; font-size: 0.84rem; font-weight: 700; line-height: 1.4; }
+.admin-help strong { color: var(--lp-ink); font-size: 0.92rem; font-weight: 900; }
+
+.admin-help button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  background: #b45309;
+  color: #fff;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.admin-help button:hover { background: #92400e; }
+.admin-help button:disabled { opacity: 0.6; cursor: default; }
+.admin-help button:focus-visible { outline: 3px solid var(--lp-line-strong); outline-offset: 2px; }

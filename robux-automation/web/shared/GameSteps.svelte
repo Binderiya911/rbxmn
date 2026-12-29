@@ -4,6 +4,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { request, jsonBody } from '../../public/js/common/api.js';
+	import AdminHelp from './AdminHelp.svelte';
 	import { SELECT_STEPS, CREATE_STEPS, stepFor, type Problem } from './game-steps';
 
 	type Path = 'select' | 'create';
@@ -144,7 +145,7 @@
 	<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
 {/snippet}
 
-<dialog bind:this={dialog} class:has-message={missing.length > 0} onclose={close} onkeydown={keys} aria-labelledby="steps-title">
+<dialog bind:this={dialog} class:has-message={missing.length > 0} class:has-help={Boolean(askAdmin)} onclose={close} onkeydown={keys} aria-labelledby="steps-title">
 	<header>
 		<h3 id="steps-title">{login ? 'Roblox дээр юу дарах вэ?' : path === 'create' ? 'Тоглоомоо бэлдэнэ үү' : 'Тоглоомоо сонгоно уу'}</h3>
 		<button type="button" class="round" onclick={close} aria-label="Хаах">{@render icon('M18 6 6 18M6 6l12 12')}</button>
@@ -157,6 +158,7 @@
 		</div>
 	{/if}
 
+	{#if askAdmin}<AdminHelp ask={askAdmin} />{/if}
 	{#if !login}<div class="paths" role="group" aria-label="Танд Roblox тоглоом бий юу?">
 		<button type="button" aria-pressed={path === 'select'} onclick={() => show('select', 0)}>{hasGame ? 'Өөр тоглоом сонгох' : 'Тоглоом бий'}</button>
 		<button type="button" aria-pressed={path === 'create'} onclick={() => show('create', path === 'create' ? index : savedPlace())}>{hasGame ? 'Тоглоомоо бэлдэх' : 'Тоглоом байхгүй'}</button>
@@ -195,7 +197,6 @@
 		<button type="button" class="main" onclick={finish} disabled={busy}>{busy ? 'Шалгаж байна…' : 'Шалгаад үргэлжлүүлэх'}</button>
 	{/if}
 	</footer>
-	{#if askAdmin}<button type="button" class="help" onclick={askAdmin}>Өөрөө хийж чадахгүй байна уу? Админаар хийлгэх</button>{/if}
 	{#if error}<p class="message is-error" role="alert">{error}</p>{/if}
 </dialog>
 
@@ -238,6 +239,7 @@
 	.track::-webkit-scrollbar { display: none; }
 	section { box-sizing: border-box; flex: 0 0 100%; min-width: 0; padding: 0 1px; scroll-snap-align: start; scroll-snap-stop: always; }
 	.picture { position: relative; height: min(300px, 38dvh); border-radius: 14px; background: #17181c; overflow: hidden; }
+	.has-help .picture { height: min(240px, 24dvh); }
 	.has-message .picture { height: min(150px, 20dvh); }
 	/* Always the whole picture: the marked button must never be cut off. */
 	.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -258,7 +260,6 @@
 	.progress i { display: block; height: 6px; border-radius: 3px; background: var(--lp-blue-soft, #e8efff); overflow: hidden; }
 	.progress b { display: block; height: 100%; border-radius: 3px; background: var(--lp-blue, #2f6bff); transition: width 0.2s ease; }
 
-	.help { min-height: 44px; background: none; color: #194fc8; font-size: 0.9rem; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 	.main { min-height: 52px; padding: 0.7rem 1rem; border-radius: 16px; background: var(--lp-blue, #2f6bff); color: #fff; font-size: 1rem; font-weight: 900; }
 	.main:hover { background: var(--lp-blue-deep, #1f4fd8); }
 	.main:disabled { background: #b9ccff; }

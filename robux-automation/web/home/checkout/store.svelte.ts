@@ -595,6 +595,11 @@ class Checkout {
     if (!this.access.pending.universeIds?.includes(universeId)) this.access.pending.universeIds = [universeId];
   }
 
+  /** Shows what an admin would do for them, before anything is paid. */
+  askAdmin() {
+    this.gamePrompt = { kind: 'admin', reason: null };
+  }
+
   /** They could not get the game or pass ready: pay now, an admin does it. */
   async payAdminSetup() {
     await this.pay(true);

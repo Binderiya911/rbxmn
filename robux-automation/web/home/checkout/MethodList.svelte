@@ -6,6 +6,7 @@
 	import { checkout } from './store.svelte';
 	import { request } from '../../../public/js/common/api.js';
 	import { ART } from '../art';
+	import AdminHelp from '../../shared/AdminHelp.svelte';
 
 	let checkingFriend = $state(false);
 	let friendError = $state('');
@@ -119,6 +120,9 @@
 			</button>
 			{#if m.id === 'group' && checkout.vip?.status === 'not_member'}
 				<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
+			{/if}
+			{#if m.id === 'gamepass' && picked && checkout.contactUrl}
+				<AdminHelp ask={() => checkout.askAdmin()} disabled={checkout.paymentOpening || checkout.preparing} />
 			{/if}
 		{/each}
 	</div>

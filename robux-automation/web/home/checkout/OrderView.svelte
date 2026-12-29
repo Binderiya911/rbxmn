@@ -3,7 +3,7 @@
 <script lang="ts">
 	import { checkout, statusView } from './store.svelte';
 	import { formatMnt, formatNumber } from '../../../public/js/common/format.js';
-	import { canCancel, canRequestRefund, SENDING_TEXT } from '../../../public/js/storefront/order-status-view.js';
+	import { ADMIN_REPLY, canCancel, canRequestRefund, SENDING_TEXT } from '../../../public/js/storefront/order-status-view.js';
 	import { vipView } from '../../../public/js/common/vip.js';
 	import { fruitContact } from '../../../public/js/common/shop.mjs';
 	import { ART } from '../art';
@@ -168,7 +168,7 @@
 	{#if contactAdmin}
 		<div class="lp-status is-ok lp-contact">
 			<strong>✓ Төлбөр амжилттай</strong>
-			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : order.method === 'manual' ? 'Админ тоглоом, Game Pass-ийг тань тохируулна. Дарааллаас хамаарч хариу өгөхөд хэдэн цаг болно.' : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
+			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : order.method === 'manual' ? 'Админ тоглоом, Game Pass-ийг тань тохируулна. ' + ADMIN_REPLY : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
 			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `ID хуулах · ${order.reference}`}</button>
 			{#if facebook}
 				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
