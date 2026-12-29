@@ -131,6 +131,10 @@ class Checkout {
 
   session = $state<'unknown' | 'out' | 'in'>('unknown');
   username = $state('');
+  /** Ordering by username only: Roblox signs in nobody under 13. */
+  guest = $state<{ displayName?: string; avatar?: string | null } | null>(null);
+  /** The name they typed, kept for their next order. */
+  guestName = $state('');
   userId = $state('');
   universeId = $state('');
   gateway = $state(false);
@@ -320,17 +324,45 @@ class Checkout {
       this.phone = data.phoneLinked ? 'linked' : 'missing';
       // Asked now, not once an amount is picked: it is usually answered by then.
       this.checkAccess();
-      const returned = takeCheckout();
-      const rows: OrderRow[] = data.gamePasses || [];
-      const open = rows.find(row => String(row.id) === returned) ||
-        rows.filter(row => isOpen(row.status)).sort((a,b) => b.id - a.id)[0];
-      if (open) {
-        this.showOrder(fromRow(open));
-        if (String(open.id) === returned && open.status === 'awaiting_payment') this.confirmPayment();
-      }
-    } catch {
+      this.resumeOrder(data.gamePasses);
+    } catch (e) {
+      if ((e as Error & { data?: { guest?: boolean } }).data?.guest) await this.restoreGuest();
       this.session = 'out';
     }
+  }
+
+  /** Back to the order they went off to pay, or else to one still open. */
+  private resumeOrder(rows: OrderRow[] = []) {
+    const returned = takeCheckout();
+    const open = rows.find(row => String(row.id) === returned) ||
+      rows.filter(row => isOpen(row.status)).sort((a,b) => b.id - a.id)[0];
+    if (!open) return false;
+    this.showOrder(fromRow(open));
+    if (String(open.id) === returned && open.status === 'awaiting_payment') this.confirmPayment();
+    return true;
+  }
+
+  /** The order this browser placed with only a username, if it has one. */
+  private async restoreGuest() {
+    try {
+      const data = await request('/guest/orders');
+      this.beGuest(data.user);
+      if (!this.resumeOrder(data.gamePasses)) this.endGuest();
+    } catch {
+      this.endGuest();
+    }
+  }
+
+  private beGuest(user: { id: string; username: string; displayName?: string; avatar?: string | null }) {
+    this.guest = { displayName: user.displayName, avatar: user.avatar };
+    this.guestName = this.username = user.username;
+    this.userId = String(user.id);
+  }
+
+  private endGuest() {
+    if (!this.guest) return;
+    this.guest = null;
+    this.username = this.userId = '';
   }
 
   // ------------------------------------------------------------------
@@ -581,7 +613,7 @@ class Checkout {
   // ------------------------------------------------------------------
 
   async review(method: MethodId, robux: number, amountMnt: number, productName?:string, informed = false) {
-    return confirmTopup({ username: this.username, method, robux, amountMnt, productName, informed,
+    return confirmTopup({ username: this.username, method, robux, amountMnt, productName, informed, guest: this.guest,
       firstTopup: this.vip ? !this.vip.hasPurchase : undefined,
       switchAccount: () => this.switchAccount() });
   }
@@ -668,6 +700,39 @@ class Checkout {
     } finally { this.paymentOpening = false; }
   }
 
+  /** An admin delivers to the account with this username; no sign-in. */
+  async payAsGuest(name: string) {
+    const pkg = this.selected, fruit = this.fruit;
+    if (!pkg || this.session !== 'out' || this.order || this.paymentOpening || this.preparing) return;
+    const method: MethodId = fruit ? 'fruit' : 'manual';
+    this.preparing = true;
+    try {
+      const { user } = await request('/guest/recipient', jsonBody('POST', { username: name }), 'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
+      const robux = fruit ? 0 : pkg.robuxAmount + this.bonusFor(pkg);
+      const price = this.priceFor(pkg);
+      if (fruit !== this.fruit || this.selected !== pkg) return;
+      this.beGuest(user);
+      if (!await this.review(method, robux, price, fruit?.title)) return;
+      if (fruit !== this.fruit || this.selected !== pkg || price !== this.priceFor(pkg)) return;
+      this.paymentOpening = true;
+      const created = await request('/guest/orders', jsonBody('POST', {
+        ...(fruit ? { fruitId: fruit.id } : { robuxAmount: pkg.robuxAmount }), recipientId: this.userId
+      }), 'Захиалга үүсгэж чадсангүй.');
+      this.showOrder(fromCreated(created, method));
+      const actual = this.order as Order | null;
+      // An order they had not finished comes back as it was: let them look first.
+      if (!actual || actual.method !== method || actual.productName !== fruit?.title || actual.amountMnt !== price || actual.robux !== robux) return;
+      this.reviewedOrder = actual.id;
+      await this.openPayment();
+    } catch (e) {
+      if ((e as Error & { data?: { reason?: string } }).data?.reason === 'guest_order_open') await this.restoreGuest();
+      throw e;
+    } finally {
+      this.preparing = this.paymentOpening = false;
+      if (!this.order) this.endGuest();
+    }
+  }
+
   async openPayment() {
     const current = this.order;
     if (!current || !['awaiting_payment','payment_rejected'].includes(current.status)) return;
@@ -747,7 +812,7 @@ class Checkout {
     if (!order || this.checkingOrder) return;
     this.checkingOrder = true;
     try {
-      const data = await request('/profile');
+      const data = await request(this.guest ? '/guest/orders' : '/profile');
       const row = (data.gamePasses || []).find((item: OrderRow) => item.id === order.id);
       if (String(data.user.id) !== this.userId || !row) {
         this.statusError = 'Аккаунт өөрчлөгдсөн байж магадгүй. Хуудсаа шинэчилнэ үү.';
@@ -781,7 +846,9 @@ class Checkout {
     }, this.live ? 2000 : 5000);
   }
 
-  startOver() {
+  /** `forget`: the next order is for somebody else. */
+  startOver(forget = false) {
+    if (forget) this.guestName = '';
     this.confirmingPayment = this.justCompleted = false;
     this.reviewedOrder = null;
     this.orderError = this.statusError = '';
@@ -792,6 +859,7 @@ class Checkout {
     this.closeJoinPrompt();
     this.groupError = '';
     this.order = null;
+    this.endGuest();
     this.amount = '';
     this.fruitId = '';
     this.method = null;

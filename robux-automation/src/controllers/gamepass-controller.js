@@ -1,6 +1,7 @@
 const { ensurePhoneLinked } = require('./phone-controller');
 const { GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
 const { isMethodEnabled, ROBUX_SEND_DISABLED_MESSAGE } = require('../services/delivery-methods');
+const { buyerId, isGuest } = require('../services/guest-buyer');
 const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
 const { evaluateReadiness, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
 const { freshAccessToken } = require('../services/roblox-token');
@@ -781,9 +782,9 @@ class GamePassController {
     const product = fruitById(fruitId);
     if (!product || packageId !== undefined || robuxAmount !== undefined)
       return res.status(400).json({success:false, error:'Жимсээ дахин сонгоно уу.'});
-    const userId = req.session.userId;
+    const userId = buyerId(req);
     try {
-      await ensurePhoneLinked(this.dbHelpers, userId);
+      if (!isGuest(req)) await ensurePhoneLinked(this.dbHelpers, userId);
       const existing = await this.getActiveOrderForUser(userId);
       if (existing) return this.respondWithExistingOrder(res, existing);
       const paymentReference = await generateUniqueReference(this.dbHelpers);
@@ -805,7 +806,8 @@ class GamePassController {
   // pay now, send us the order code, and an admin does the setup with them. See
   // services/manual-route.js. Priced and referenced like every other order.
   async createManualOrder(req, res) {
-    if (!req.session.userId) {
+    const userId = buyerId(req);
+    if (!userId) {
       return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
     }
 
@@ -822,20 +824,20 @@ class GamePassController {
     }
 
     try {
-      await ensurePhoneLinked(this.dbHelpers, req.session.userId);
+      if (!isGuest(req)) await ensurePhoneLinked(this.dbHelpers, userId);
 
-      const existing = await this.getActiveOrderForUser(req.session.userId);
+      const existing = await this.getActiveOrderForUser(userId);
       if (existing) {
         return this.respondWithExistingOrder(res, existing);
       }
 
-      const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
+      const quote = await this.quotePackage(userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
       const paymentReference = await generateUniqueReference(this.dbHelpers);
 
       const order = await new Promise((resolve, reject) => {
         this.dbHelpers.createManualOrder(
-          req.session.userId,
+          userId,
           desiredRobux,
           quote.amountMnt,
           quote.ratePer100Mnt,

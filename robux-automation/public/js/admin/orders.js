@@ -197,7 +197,7 @@ function renderOrders(orders) {
     const methodNote = fruit ? 'Blox Fruits' : isGroup
       ? 'Группээр'
       : isManual
-        ? 'Админ тохируулна'
+        ? (order.guest ? 'Админ цэнэглэнэ' : 'Админ тохируулна')
         : isRobuxSend
           ? `Robux Send · ${formatNumber(order.delivered_robux || order.price)} Robux`
           : `Pass: ${formatNumber(order.listed_price)} Robux`;
@@ -214,6 +214,7 @@ function renderOrders(orders) {
         <td data-label="Хэрэглэгч">
           <strong>${escapeHtml(order.username)}</strong>
           <small>Roblox ID ${order.roblox_id ? escapeHtml(String(order.roblox_id)) : '—'}</small>
+          ${order.guest ? `<small>Нэвтрээгүй, нэрээр захиалсан · <a href="https://www.roblox.com/users/${Number(order.roblox_id)}/profile" target="_blank" rel="noopener noreferrer">Профайл</a></small>` : ''}
           <small>${escapeHtml(formatStoredDateTime(order.created_at))}</small>
         </td>
         <td data-label="Захиалга"><div class="ordered-product">${productIcon(fruit ? order.name : null)}<div>

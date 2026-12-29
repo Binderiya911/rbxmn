@@ -1,6 +1,7 @@
 // The buyer calls off an order they have not paid for.
 const { promisify } = require('node:util');
-const { requireAuth } = require('./guards');
+const { requireBuyer } = require('./guards');
+const { buyerId } = require('../services/guest-buyer');
 const { noStore, writeLimiter } = require('../middleware/anti-scraping');
 const orders = require('../services/orders');
 const wire = require('../services/wire');
@@ -14,7 +15,7 @@ async function cancel(tx, req) {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) refuse(400, 'Захиалгын дугаар буруу байна.');
   const order = await orders.getOrder(tx, id);
-  if (!order || order.user_id !== req.session.userId) refuse(404, 'Захиалга олдсонгүй.');
+  if (!order || order.user_id !== buyerId(req)) refuse(404, 'Захиалга олдсонгүй.');
   if (order.status === S.CANCELLED) return;
 
   const reference = order.payment_reference;
@@ -29,14 +30,14 @@ async function cancel(tx, req) {
 
   await promisify(tx.reverseReferralEarning)(id);
   await promisify(tx.appendAuditLog)({
-    actorType: 'user', actorId: req.session.userId, actorName: req.session.username,
+    actorType: 'user', actorId: buyerId(req), actorName: req.session.username || req.session.guest?.username,
     action: 'order.cancelled', entityType: 'order', entityId: id,
     details: { method: order.delivery_method, amountMnt: order.amount_mnt }
   });
 }
 
 module.exports = function registerCancelOrder(app, controllers, { dbHelpers }) {
-  app.post('/orders/:id/cancel', writeLimiter, requireAuth, noStore, async (req, res) => {
+  app.post('/orders/:id/cancel', writeLimiter, requireBuyer, noStore, async (req, res) => {
     if (!req.is('application/json') || req.body?.confirmed !== true ||
         (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin'))
       return res.status(400).json({ success: false, error: 'Үйлдлээ баталгаажуулна уу.' });

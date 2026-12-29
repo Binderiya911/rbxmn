@@ -6,6 +6,7 @@
 	import { checkout } from './store.svelte';
 	import { request } from '../../../public/js/common/api.js';
 	import { ART } from '../art';
+	import BuyGate from './BuyGate.svelte';
 	import AdminHelp from '../../shared/AdminHelp.svelte';
 
 	let checkingFriend = $state(false);
@@ -25,19 +26,7 @@
 
 	let phone = $state('');
 	let phoneError = $state('');
-	let signInError = $state('');
 	let busy = $state(false);
-
-	async function signIn() {
-		busy = true;
-		signInError = '';
-		try {
-			if (!await checkout.signIn()) busy = false;
-		} catch (e) {
-			signInError = (e as Error).message;
-			busy = false;
-		}
-	}
 
 	async function linkPhone(event: SubmitEvent) {
 		event.preventDefault();
@@ -68,12 +57,7 @@
 {#if checkout.session === 'unknown' || (checkout.session === 'in' && checkout.phone === 'unknown')}
 	<p class="lp-check">Аккаунтаа шалгаж байна…</p>
 {:else if checkout.session === 'out'}
-	<div class="lp-gate">
-		<p>{checkout.fruit ? 'Жимс хүлээн авах Roblox аккаунтаараа нэвтэрнэ үү.' : 'Roblox аккаунтаараа нэвтэрмэгц таны боломжит цэнэглэлтийн аргууд автоматаар шалгагдана.'}</p>
-		<button type="button" class="lp-cta" onclick={signIn} disabled={busy}>{busy ? 'Roblox руу шилжиж байна…' : 'Roblox-оор нэвтрэх'}</button>
-		<p class="lp-fine">Нууц үг шаардахгүй — Roblox-ийн албан ёсны нэвтрэлт.</p>
-		{#if signInError}<p class="lp-note is-error" role="alert">{signInError}</p>{/if}
-	</div>
+	<BuyGate />
 {:else if checkout.session === 'in' && checkout.phone === 'missing'}
 	<form class="lp-gate" onsubmit={linkPhone}>
 		<p>Утасны дугаараа нэг удаа холбоно уу. Гэр бүлээрээ нэг дугаар ашиглаж болно.</p>

@@ -7,14 +7,19 @@ const {
   placeholders
 } = require('../../services/order-status');
 
+// Who an order is for. A guest's own row carries no roblox_id, only the account
+// they named; `guest` says nobody has proved it is theirs.
+const BUYER = `COALESCE(u.guest_username, u.username) AS username,
+      COALESCE(u.roblox_id, u.guest_roblox_id) AS roblox_id,
+      (u.guest_roblox_id IS NOT NULL) AS guest`;
+
 // One completed order per row, with the local day it landed on already
 // worked out. Both filtered sales views read from this, so a row can never be
 // counted in the totals but missing from the list under them.
 const SALES_SOURCE = `WITH sales AS (
     SELECT
       gp.id,
-      u.username,
-      u.roblox_id,
+      ${BUYER},
       gp.payment_reference,
       gp.delivery_method,
       gp.name,
@@ -298,7 +303,7 @@ module.exports = (db) => ({
   },
 
   getGamePassOrders: (callback) => {
-    const sql = `SELECT gp.*, u.username, u.roblox_id,
+    const sql = `SELECT gp.*, ${BUYER},
         r.id AS receipt_id,
         r.original_name AS receipt_name,
         r.mime_type AS receipt_mime,
@@ -437,7 +442,7 @@ module.exports = (db) => ({
   // Orders that have been sitting mid-delivery for longer than the given
   // number of minutes — these need a human to check Roblox and decide.
   getStalledFulfillments: (olderThanMinutes, callback) => {
-    const sql = `SELECT gp.*, u.username, u.roblox_id
+    const sql = `SELECT gp.*, ${BUYER}
       FROM game_passes gp
       JOIN users u ON u.id = gp.user_id
       WHERE gp.status = ?
@@ -459,7 +464,7 @@ module.exports = (db) => ({
   },
 
   getOrderWithUser: (id, callback) => {
-    const sql = `SELECT gp.*, u.username, u.roblox_id
+    const sql = `SELECT gp.*, ${BUYER}
       FROM game_passes gp
       JOIN users u ON u.id = gp.user_id
       WHERE gp.id = ?`;

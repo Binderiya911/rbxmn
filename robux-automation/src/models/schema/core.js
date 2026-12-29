@@ -18,6 +18,13 @@ module.exports = function applyCoreSchema(db) {
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  // A buyer who gave a username without signing in: the account they named, kept
+  // apart from roblox_id, which only Roblox itself may vouch for.
+  addMissingColumns(db, 'users', [
+    ['guest_username', 'TEXT'],
+    ['guest_roblox_id', 'BIGINT']
+  ]);
+
   run(db, 'sessions table', `CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
     user_id INTEGER,

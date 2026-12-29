@@ -38,6 +38,7 @@ const ROUTE_GROUPS = [
   registerStorefrontRoutes,  // public catalogue: prices, packages, events
   registerAccountRoutes,     // profile, phone link, membership, referrals
   registerOrderRoutes,       // creating and paying for an order
+  require('./guest'),        // ordering by username, without signing in
   require('./refunds'),
   require('./cancel-order'),
   registerGiftCardRoutes,

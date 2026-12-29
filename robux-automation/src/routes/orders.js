@@ -1,12 +1,13 @@
 // Placing an order and paying for it.
 
 const { noStore, writeLimiter, publicDataLimiter } = require('../middleware/anti-scraping');
-const { requireAuth } = require('./guards');
+const { requireAuth, requireBuyer } = require('./guards');
+const { recipientId } = require('../services/guest-buyer');
 
 // An OAuth login in another tab can change the session while a review is open.
 // This assertion only narrows the authenticated buyer. It never chooses a user.
 function sameRecipient(req, res, next) {
-  if (String(req.body?.recipientId) !== String(req.session.userId)) {
+  if (String(req.body?.recipientId) !== recipientId(req)) {
     return res.status(409).json({ success:false, reason:'account_changed',
       error:'Аккаунт өөрчлөгдсөн байна. Хуудсаа шинэчлээд хүлээн авагчаа дахин шалгана уу.' });
   }
@@ -48,7 +49,7 @@ module.exports = function registerOrderRoutes(app, controllers) {
   app.post(
     ['/orders/:id/checkout', '/orders/:id/bonum-invoice'],
     writeLimiter,
-    requireAuth,
+    requireBuyer,
     noStore,
     sameRecipient,
     (req, res, next) => req.body?.confirmed === true ? next() :
