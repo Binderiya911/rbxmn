@@ -18,11 +18,14 @@ dialog.rbx-review {
 .rbx-review .review-banner h2 { font-size:clamp(37px,11vw,57px); font-weight:1000; line-height:1.06; letter-spacing:-.055em; margin:5px 0; color:white; text-shadow:0 3px #70142a70 }
 .rbx-review.is-vip h2 { max-width:62%; font-size:clamp(25px,8vw,35px) }
 .rbx-review .review-banner b { font-size:clamp(16px,4vw,21px); font-weight:900 }
-.rbx-review img { width:44%; position:absolute; top:-4%; right:-3%; z-index:-1; transform:rotate(7deg); filter:drop-shadow(-3px 3px 0 white) }
+.rbx-review .review-banner img { width:44%; position:absolute; top:-4%; right:-3%; z-index:-1; transform:rotate(7deg); filter:drop-shadow(-3px 3px 0 white) }
 .rbx-review .review-content { padding:clamp(16px,4vw,24px); display:grid; gap:14px; font-size:15px; line-height:1.42; font-weight:700 }
 .rbx-review p { margin:0; color:#374862; font-size:inherit; line-height:inherit }
 .rbx-review .review-recipient { background:#f1f5ff; border:1px solid #d4e1ff; padding:12px; border-radius:15px; text-align:center; display:grid; gap:2px }
 .rbx-review .review-recipient small { color:#526582; font-size:13px }
+.rbx-review .review-avatar { justify-self:center; width:64px; height:64px; margin:4px 0; border-radius:50%; background:#dbe6ff }
+.rbx-review .review-avatar[hidden],.rbx-review .review-display[hidden] { display:none }
+.rbx-review .review-display { color:#526582; font-size:14px; font-weight:700; overflow-wrap:anywhere }
 .rbx-review .review-recipient strong { font-size:clamp(18px,5vw,24px); font-weight:900; overflow-wrap:anywhere }
 .rbx-review button { font:inherit; font-size:14px; font-weight:850; color:#194fd4; border:none; background:transparent; cursor:pointer; padding:4px }
 .rbx-review .review-total { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px; font-size:18px; font-weight:900 }

@@ -96,7 +96,7 @@
 		<img class="lp-order-art" src={art} alt="" width="1086" height="1448" />
 		<div>
 			<span class="lp-big">{#if fruit}<small>{order.productName}</small>{:else}{formatNumber(order.robux)} <small>Robux</small>{/if}</span>
-			<span class="lp-pill">{NAMES[order.method]}</span>
+			<span class="lp-pill">{checkout.guest && order.method === 'manual' ? 'Админ цэнэглэнэ' : NAMES[order.method]}</span>
 		</div>
 	</div>
 
@@ -153,7 +153,7 @@
 	{:else if groupStep && checkout.vipState === 'error'}
 		<button type="button" class="lp-link" disabled={checkout.confirmingJoin} onclick={() => checkout.checkGroup()}>Группийн гишүүнчлэлээ шалгах</button>
 	{/if}
-	{#if done && !fruit && !['group', 'gamepass'].includes(order.method)}
+	{#if done && !fruit && !checkout.guest && !['group', 'gamepass'].includes(order.method)}
 		<p class="lp-note">Манай Roblox группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ. Дараагийн цэнэглэлтээ админд бичихгүйгээр шууд авна.</p>
 	{/if}
 	<dl class="lp-receipt">
@@ -165,10 +165,14 @@
 		</div>
 	</dl>
 
+	{#if checkout.guest && !view.terminal}
+		<p class="lp-note">Та нэвтрээгүй тул захиалга зөвхөн энэ хөтөч дээр харагдана. Захиалгын ID-гаа хадгалаарай.</p>
+	{/if}
+
 	{#if contactAdmin}
 		<div class="lp-status is-ok lp-contact">
 			<strong>✓ Төлбөр амжилттай</strong>
-			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : order.method === 'manual' ? 'Админ тоглоом, Game Pass-ийг тань тохируулна. ' + ADMIN_REPLY : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
+			<p>Захиалгын ID-гаа хуулаад манай Facebook хуудсанд зурвасаар илгээнэ үү. {fruit ? 'Оператор ' + order.productName + ' жимсийг хүргэнэ.' : order.method === 'manual' && checkout.guest ? 'Админ таны аккаунтыг цэнэглэнэ. ' + ADMIN_REPLY : order.method === 'manual' ? 'Админ тоглоом, Game Pass-ийг тань тохируулна. ' + ADMIN_REPLY : 'Админ шалгаад Robux-ыг тань шууд илгээнэ.'}</p>
 			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `ID хуулах · ${order.reference}`}</button>
 			{#if facebook}
 				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
@@ -217,6 +221,6 @@
 
 	{#if view.terminal}
 		<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.startOver()}>{fruit ? 'Дахин захиалах' : 'Энэ аккаунтаа дахин цэнэглэх'}</button>
-		<button type="button" class="lp-link" disabled={checkout.switching} onclick={async()=>{try{await checkout.switchAccount();}catch(e){error=(e as Error).message;}}}>Өөр аккаунт цэнэглэх</button>
+		<button type="button" class="lp-link" disabled={checkout.switching} onclick={async()=>{try{if(checkout.guest) checkout.startOver(true); else await checkout.switchAccount();}catch(e){error=(e as Error).message;}}}>Өөр аккаунт цэнэглэх</button>
 	{/if}
 </div>

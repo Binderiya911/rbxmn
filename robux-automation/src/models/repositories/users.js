@@ -18,6 +18,13 @@ module.exports = (db) => ({
     });
   },
 
+  // Someone ordering by username only; see services/guest-buyer.js.
+  createGuestUser: (rowName, username, robloxId, callback) => {
+    db.run('INSERT INTO users (username, guest_username, guest_roblox_id) VALUES (?, ?, ?)',
+      [rowName, username, robloxId],
+      function (error) { callback(error, error ? null : this.lastID); });
+  },
+
   // Get user by username
   getUserByUsername: (username, callback) => {
     const sql = `SELECT * FROM users WHERE username = ?`;

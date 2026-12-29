@@ -11,6 +11,7 @@ const { vipCapacity, overCapacityMessage } = require('../services/group-balance'
 const { contactUrl } = require('../services/manual-route');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
+const { buyerId } = require('../services/guest-buyer');
 
 function provider() {
   return (process.env.PAYMENT_PROVIDER || 'bonum').trim().toLowerCase();
@@ -133,7 +134,7 @@ class PaymentController {
     if (provider() === 'wire') {
       try {
         const invoice = await wire.createInvoice(this.dbHelpers, {
-          ...order, ownerId: req.session.userId, amountMnt: Number(amountMnt)
+          ...order, ownerId: buyerId(req), amountMnt: Number(amountMnt)
         });
         if (invoice.processing) return res.status(409).json({ success: false,
           error: 'Төлбөрийг шалгаж байна. Дахин төлөх хэрэггүй. Захиалгын төлөвөө шинэчилнэ үү.' });
@@ -179,7 +180,7 @@ class PaymentController {
       if (!order) {
         return res.status(404).json({ success: false, error: 'Захиалга олдсонгүй.' });
       }
-      if (order.user_id !== req.session.userId) {
+      if (order.user_id !== buyerId(req)) {
         return res.status(403).json({ success: false, error: 'Энэ захиалга танийх биш байна.' });
       }
       if (![ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED].includes(order.status)) {
