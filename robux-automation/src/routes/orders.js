@@ -2,12 +2,12 @@
 
 const { noStore, writeLimiter, publicDataLimiter } = require('../middleware/anti-scraping');
 const { requireAuth, requireBuyer } = require('./guards');
-const { recipientId } = require('../services/guest-buyer');
 
 // An OAuth login in another tab can change the session while a review is open.
 // This assertion only narrows the authenticated buyer. It never chooses a user.
+// A guest has one recipient per order, so the controller checks theirs.
 function sameRecipient(req, res, next) {
-  if (String(req.body?.recipientId) !== recipientId(req)) {
+  if (req.session.userId && String(req.body?.recipientId) !== String(req.session.userId)) {
     return res.status(409).json({ success:false, reason:'account_changed',
       error:'Аккаунт өөрчлөгдсөн байна. Хуудсаа шинэчлээд хүлээн авагчаа дахин шалгана уу.' });
   }

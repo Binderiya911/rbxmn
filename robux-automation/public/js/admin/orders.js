@@ -38,16 +38,22 @@ const IN_DELIVERY = ['payment_approved', 'fulfillment_pending', 'fulfillment_pro
 // nine statuses: "is this waiting on me, on Roblox, or on nobody" is the
 // question being asked, and five chips answer it where nine would just be the
 // status column again.
+//
+// Nobody has paid for these, so there is nothing to do about them: they are
+// kept off every list but their own, where a buyer's code can still be found.
+const NOT_PAID = ['requested', 'awaiting_payment', 'cancelled'];
+const isPaid = (order) => !NOT_PAID.includes(order.status);
+
 const QUEUE_FILTERS = [
   { id: 'all', label: 'Бүгд', statuses: null },
   { id: 'readyFruit', label: 'Жимс хүргэх' },
   { id: 'fruit', label: 'Blox Fruits' },
   { id: 'review', label: 'Шалгах', statuses: AWAITING_REVIEW },
-  { id: 'unpaid', label: 'Төлөөгүй', statuses: ['awaiting_payment'] },
-  { id: 'delivery', label: 'Хүргэлт', statuses: IN_DELIVERY },
+    { id: 'delivery', label: 'Хүргэлт', statuses: IN_DELIVERY },
   { id: 'refund', label: 'Буцаалт', statuses: ['refund_requested', 'refund_processing', 'refunded'] },
   { id: 'done', label: 'Дууссан', statuses: ['completed'] },
-  { id: 'problem', label: 'Асуудалтай', statuses: ['payment_rejected', 'failed'] }
+  { id: 'problem', label: 'Асуудалтай', statuses: ['payment_rejected', 'failed'] },
+  { id: 'unpaid', label: 'Төлөөгүй', statuses: NOT_PAID }
 ];
 
 // Every order the last fetch returned. The chips and the search box work over
@@ -73,6 +79,7 @@ function matchesSearch(order, term) {
 }
 
 function matchesFilter(order, id) {
+  if (id !== 'unpaid' && !isPaid(order)) return false;
   if (id === 'readyFruit') return order.delivery_method === 'fruit' && order.status === READY_TO_DELIVER;
   if (id === 'fruit') return order.delivery_method === 'fruit';
   const filter = QUEUE_FILTERS.find((entry) => entry.id === id);
@@ -169,11 +176,12 @@ function renderOrders(orders) {
   renderStrip();
   renderChips();
 
-  $('orders-summary').textContent = queue.length
-    ? `${orders.length} / ${queue.length} захиалга`
-    : '';
+  const paid = queue.filter(isPaid).length;
+  $('orders-summary').textContent = activeFilter === 'unpaid'
+    ? `Төлөөгүй ${orders.length} захиалга`
+    : paid ? `${orders.length} / ${paid} захиалга` : '';
 
-  if (!queue.length) {
+  if (!paid && activeFilter === 'all') {
     $('orders-list').innerHTML = '<tr><td class="empty-cell" colspan="6">Одоогоор захиалга алга.</td></tr>';
     return;
   }

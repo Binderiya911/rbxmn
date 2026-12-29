@@ -46,7 +46,8 @@ class ProfileController {
           createdAt: user.created_at
         },
         phoneLinked: Boolean(phone),
-        gamePasses,
+        // The admin's note on why a payout is waiting is not for the buyer.
+        gamePasses: gamePasses.map(({ delivery_hold: _hold, ...order }) => order),
         level: { totalPurchasedRobux, ...levelInfo }
       });
     } catch (error) {
